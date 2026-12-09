@@ -177,3 +177,39 @@ def _num(v: Any) -> float | None:
     """A JSON-safe float: a diverged run can report NaN, which JSON can't carry."""
     f = float(v)
     return f if math.isfinite(f) else None
+
+
+MAX_TREND_TERMS = 16
+
+
+def term_trends(out_dir: Path | None) -> str:
+    """How each reward term and behavior number moved over one run's evals, one line each, for
+    the editor: "flight: 0 > 310 > 1502 > 2067". "" when the run left no curve to read.
+
+    The final numbers alone can't tell a term that grew all run from one that was farmed from
+    the first eval, or show the eval where the behavior stopped improving.
+    """
+    curve = (read_progress(out_dir) or {}).get("curve") if out_dir is not None else None
+    if not isinstance(curve, list) or len(curve) < 2:
+        return ""
+
+    def num(v: Any) -> float | None:
+        return _num(v) if isinstance(v, (int, float)) else None
+
+    def row(name: str, values: list[Any]) -> str:
+        return f"- {name}: " + " > ".join("?" if (n := num(v)) is None else f"{n:.3g}" for v in values)
+
+    steps = " > ".join(f"{(p.get('steps') or 0) / 1e6:.1f}M" for p in curve)
+    lines = [f"Steps at each eval: {steps} (the first is before training).",
+             row("episode_reward", [p.get("episode_reward") for p in curve])]
+    terms = {k for p in curve for k in (p.get("terms") or {})}
+    # Largest at the end first: those are the terms the policy is being paid by.
+    ranked = sorted(terms, key=lambda k: -abs(num((curve[-1].get("terms") or {}).get(k)) or 0.0))
+    lines.append("Reward terms (episode sums):")
+    lines += [row(k, [(p.get("terms") or {}).get(k) for p in curve]) for k in ranked[:MAX_TREND_TERMS]]
+    behavior = sorted({k for p in curve for k in (p.get("behavior") or {})})
+    if behavior:
+        lines.append("What the robot did (per-step means; episode_length in steps):")
+        lines += [row(k, [(p.get("behavior") or {}).get(k) for p in curve]) for k in behavior]
+    return "\n".join(lines)
+
