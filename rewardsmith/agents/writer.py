@@ -33,7 +33,8 @@ Recipe for object tasks (the environment notes list the objects):
      (object position - (its radius + 0.3 m) * the unit object-to-goal direction), then
      toward the object itself once lined up;
   2. progress, the main term: state["target_to_goal_speed"], the per-step decrease of the
-     object-to-goal distance (potential-based, so parking earns nothing), clipped to about
+     object-to-goal distance (potential-based, so parking earns nothing; pushing it back out
+     only costs while the step's total stays above 0, see the environment notes), clipped to about
      [-0.5, 1] with a weight around 4;
   3. alignment: a small term for the robot-to-object direction matching the object-to-goal
      direction;
