@@ -234,7 +234,14 @@ def describe(check: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-REACH_REQUEST = re.compile(r"\b(?:reach(?:es|ing|ed)?|approach(?:es|ing|ed)?|touch(?:es|ing|ed)?|(?:walk|run|go|move|get|navigate|head|travel)(?:\s+\w+){0,2}\s+(?:to|toward|towards)|enter(?:s|ing|ed)?|(?:go|walk|move)\s+(?:inside|into))\b", re.I)
+# "to the left" is a direction, not a place: "walk sideways to the left" asked for no object, yet
+# the check demanded reaching one and the run (critic score 8) could never pass.
+_DIRECTION = (r"(?!\s+(?:(?:the|its|your|his|her|one|either|each)\s+)?(?:left|right|sides?|front|back|rear|north|south|east|west)\b"
+              r"(?=\s*(?:$|[.,;!]|(?:and|then|while|for|at|as|in|without|with)\b)))")
+REACH_REQUEST = re.compile(
+    r"\b(?:reach(?:es|ing|ed)?|approach(?:es|ing|ed)?|touch(?:es|ing|ed)?"
+    r"|(?:walk|run|go|move|get|navigate|head|travel)(?:\s+\w+){0,2}\s+(?:to|toward|towards)\b" + _DIRECTION +
+    r"|enter(?:s|ing|ed)?|(?:go|walk|move)\s+(?:inside|into))\b", re.I)
 ACTION_WORDS = {
     "forward": r"\b(?:walk|run|move)(?:\s+\w+)?\s+forwards?\b",
     "backward": r"\b(?:walk|run|move)(?:\s+\w+)?\s+backwards?\b",
@@ -242,7 +249,7 @@ ACTION_WORDS = {
     "push": r"\b(?:push\w*|kick\w*|dribbl\w*|shov\w*|nudg\w*)\b",
     "climb": r"\b(?:climb\w*|mount\w*|step onto)\b",
     "avoid": r"\b(?:avoid\w*|around\s+(?:the|a|an)\s+\w+|without (?:touching|hitting))\b",
-    "stand_still": r"\b(?:stand still|stop|stay still|stand on (?:the |a )?(?:[a-z]+ )?(?:box|step|platform))\b",
+    "stand_still": r"\b(?:stand still|(?<!without )(?<!never )(?<!not )(?<!n't )stop|stay still|stand on (?:the |a )?(?:[a-z]+ )?(?:box|step|platform))\b",
 }
 
 
