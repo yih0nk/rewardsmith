@@ -57,6 +57,9 @@ robot does what was asked.
 - **Success is measured, not guessed.** Before training, a checker writes a fixed
   pass/fail spec over rollout metrics. A candidate succeeds only if that check
   passes *and* the critic's score clears the bar.
+- **Ranked by measurement.** The critic scores in whole points and whole rounds tie,
+  so its score only sorts a run into a band (not done, sloppy, good). Inside a band
+  the run that clears the success check by the widest margin wins.
 - **Scene-aware.** Requests can include objects and terrain ("push the box into
   the zone", "climb the step"). The scene is generated first, and every reward and
   check is written against it.
@@ -164,6 +167,7 @@ Settings are read from `.env` in the working directory; exported variables take 
 | `REWARDSMITH_EDITOR` | `claude` | Who revises rewards: `claude` or `droid`. |
 | `REWARDSMITH_SUCCESS_SCORE` | `8` | Critic score (0–10) at which a run stops early. Set `11` to always run every round. |
 | `REWARDSMITH_HOME` | `.rewardsmith` | Location of the SQLite database and rendered videos. |
+| `REWARDSMITH_REWARD_FLOOR` | `1` | `1` clips each step's reward below at 0, as MuJoCo Playground does. `0` keeps it signed, so penalties and lost progress always cost (untested on a GPU; see [known issues](docs/known-issues.md)). |
 | `REWARDSMITH_FAKE_PACE` | `0` | Seconds a fake candidate takes to "train", so the live board has something to show. The demo uses `20`. |
 
 See [`.env.example`](.env.example) for the full list.

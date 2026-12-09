@@ -87,7 +87,76 @@ raised can satisfy the pose clauses. No policy held a real hind-leg stand at the
 hackathon; the demo's recorded "stand on your hind legs" run is that failure. A proper
 fix adds a height-while-front-feet-are-off metric to `sim/pose.py` and requires it.
 
-## 5. Smaller things
+## 5. The reward floor lets "progress" terms be farmed (switch added, needs a GPU run)
+
+Each step's reward is the sum of the terms times 0.02, clipped below at 0 (Playground's
+rule, inherited by the Go1 and G1 envs). A term that pays for change, such as a rise in
+pitch or the ball closing on the goal, is meant to charge the same amount when the change
+is undone. With the floor it only charges while the step's total stays above 0. On a
+step where the total is already at or below 0, undoing progress is free, so a policy can
+earn by cycling. The recorded "stand on your hind legs" run did exactly that: the critic
+wrote that the robot "rears up, drops back down, then rears again" because the
+`progress_pitch` term paid for every rise. The ball that rolls out of the goal after a
+successful push is the same hole.
+
+What changed without a GPU:
+
+- The writer's notes now say this in plain words and tell it to pay for the state (how
+  high, how close) rather than the rate for anything that must be held
+  (`go1_spec.reward_use_lines`).
+- `REWARDSMITH_REWARD_FLOOR=0` keeps the reward signed (`tests/test_reward_floor.py`
+  shows the same steps being charged). The notes change with it, and warn that a reward
+  that is negative on most steps teaches the robot to fall quickly, which is the reason
+  the floor exists.
+
+To confirm on a GPU, run the two recorded failures both ways (about 5 minutes and $0.06
+each on a 4090):
+
+```sh
+python scripts/task_bench.py --label floor "stand on your hind legs"
+REWARDSMITH_REWARD_FLOOR=0 python scripts/task_bench.py --label signed "stand on your hind legs"
+```
+
+Pass if the signed run holds the pose (`front_off_held_s` of 2 s or more) or at least
+stops cycling, and if the walking tasks in `scripts/regression.py` do not get worse with
+the floor off. If they do get worse, keep the floor and rely on the new notes.
+
+## 6. One training seed per candidate
+
+Every candidate trains once, on seed 0, and the search ranks candidates on that one run.
+Nobody has measured how much two runs of the same reward differ, so a 0.6 m/s run
+beating a 0.5 m/s run may be luck. `scripts/seed_noise.py` trains one reward on N seeds
+and prints the spread of every rollout metric; it runs on a laptop with `--preset smoke`.
+On a 4090, four 5M-step seeds take about 8 minutes (about $0.10):
+
+```sh
+python scripts/seed_noise.py examples/rewards/push_to_zone.py \
+    --scene examples/scenes/ball_to_zone.json --preset round --timesteps 5000000 --seeds 4
+```
+
+If the spread is as large as the gaps between candidates in a round, Effort mode should
+train two rewards on two seeds each instead of four rewards on one.
+
+## 7. What the search still cannot do
+
+- The critic's prompt still asks for whole-point scores. Ranking no longer depends on
+  them inside a band (`rewardsmith/ranking.py`), but the bar for "succeeded" is still a
+  critic score of 8, so a run that passes its check with a 7 is not counted. Lowering the
+  bar to 7 is a one-line change (`REWARDSMITH_SUCCESS_SCORE`) that needs real runs to judge.
+- The request is still read by keyword rules in `agents/checker.py` and `sim/budget.py`.
+  The misfires found so far are fixed and pinned in `tests/test_task_words.py`, but the
+  durable fix is one structured Claude call that reads the task once for the plan, the
+  check and the reference reward. That needs real API calls to validate.
+- The editor now sees each term's curve over training and the runner-up reward, and the
+  coach's advice. Whether that makes a second round worth its time is untested: across
+  the 9 recorded two-round runs the best score rose in 3.
+- The live coach still only advises (`REWARDSMITH_COACH_STOPS=0`). It made 91 notes and
+  no stops at the hackathon. Its rewrite advice is now kept (`coach_fix` events) and given
+  to the editor on the next round or follow-up.
+- Successive halving (`REWARDSMITH_HALVING`) and the Droid editor
+  (`REWARDSMITH_EDITOR=droid`) are not reachable from Instant or Effort mode.
+
+## 8. Smaller things
 
 - The benchmark's `limp` behavior needs a per-foot contact metric and is skipped.
 - `spin_in_place` is unstable across identical training runs (see the regression suite
