@@ -39,7 +39,7 @@ from mujoco.mjx._src import math as mjx_math
 from mujoco_playground._src.locomotion.go1 import base as go1_base
 from mujoco_playground._src.locomotion.go1 import joystick
 
-from . import scene_xml
+from . import go1_spec, scene_xml
 from .bodies.base import RewardError  # noqa: F401  (raised here; the gate catches it)
 from . import warp_quiet  # noqa: F401  (silences warp's per-step solver warning)
 from .go1_spec import (  # noqa: F401
@@ -89,6 +89,7 @@ class Go1Env(joystick.Joystick):
         self._walker = walker_policy(walker) if walker is not None else None  # steer mode
         self._scene = scene
         self._behavior_metrics = behavior_metrics
+        self._floor = go1_spec.reward_floor()  # False: the reward stays signed (REWARDSMITH_REWARD_FLOOR=0)
         if scene.is_empty:
             super().__init__(task="flat_terrain", config=config)
         else:
@@ -324,6 +325,9 @@ class Go1Env(joystick.Joystick):
         if self._walker is not None:
             state, action = self._steer(state, action)
         state = super().step(state, action)
+        if not self._floor:  # Playground clipped the sum at 0; rebuild it signed from the scaled terms
+            total = sum(state.metrics[f"reward/{k}"] for k in self._config.reward_config.scales.keys())
+            state = state.replace(reward=jnp.clip(total * self.dt, -10000.0, 10000.0))
         if self._behavior_metrics:
             state.metrics.update(self.behavior(state.data))
         return state
