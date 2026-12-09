@@ -214,7 +214,7 @@ class FakeChecker:
 class FakeCritic:
     def review(self, request: str, result: RunResult, check: dict[str, Any] | None = None) -> Review:
         score = float(result.metrics.get("fake_quality", 5.0))
-        return Review(score=score, critique=f"Fake critique for '{request}': try a stronger task term.")
+        return Review(score=score, critique="Canned critique from the fake LLM (no video was judged): try a stronger task term.")
 
 
 class FakeRanker:
