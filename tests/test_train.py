@@ -39,3 +39,14 @@ def test_xla_gpu_autotuning_is_off_unless_asked_for(env, expected):
     child_env = {k: v for k, v in os.environ.items() if k not in ("XLA_FLAGS", "REWARDSMITH_XLA_AUTOTUNE")}
     out = subprocess.run([sys.executable, "-c", code], env={**child_env, **env}, capture_output=True, text=True, check=True)
     assert ("--xla_gpu_autotune_level=0" in out.stdout) == expected
+
+
+@pytest.mark.parametrize("steps, between", [(10_000_000, 320), (5_000_000, 160), (3_000_000, 100), (20_000_000, 620)])
+def test_steps_between_forced_resets_follow_the_step_budget(steps, between):
+    """brax's epoch size sets it. All but 20M are shorter than the 500-step check (docs/known-issues.md)."""
+    assert train.steps_between_resets(train.ppo_kwargs("round", {"num_timesteps": steps})) == between
+
+
+def test_without_forced_resets_a_robot_runs_the_whole_episode():
+    kwargs = train.ppo_kwargs("round", {"num_resets_per_eval": 0})
+    assert train.steps_between_resets(kwargs) == kwargs["episode_length"] == 1000
