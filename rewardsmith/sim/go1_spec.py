@@ -5,9 +5,39 @@ must return exactly these keys and shapes (a test checks it). A scene with
 objects adds per-object features on top: features_for(scene) lists them all.
 """
 
+import os
 from dataclasses import dataclass
 
 from .scene import EMPTY, SceneObject, SceneSpec
+
+
+def reward_floor() -> bool:
+    """True (the default): a step's reward is clipped below at 0, as in Playground's envs.
+    REWARDSMITH_REWARD_FLOOR=0 keeps it signed, so penalties and backward progress always cost
+    (docs/known-issues.md). Read by the training processes and by the writer's notes."""
+    return os.environ.get("REWARDSMITH_REWARD_FLOOR", "1").strip().lower() not in ("0", "off", "false", "no")
+
+
+def reward_use_lines(dt: float) -> list[str]:
+    """The writer's notes on how a step's terms become the reward, for the floor setting in use."""
+    if not reward_floor():
+        return [
+            f"- Return a dict of named scalar terms. Each step the terms are summed and multiplied by {dt}. "
+            "The sum is kept signed: penalties and negative progress always cost.",
+            "- Falling ends the episode, so a reward that is negative on most steps teaches the robot to fall "
+            "quickly. Keep the total positive while the robot is merely standing safely.",
+        ]
+    return [
+        "- Return a dict of named scalar terms. Each step the terms are summed, multiplied by "
+        f"{dt}, and clipped below at 0. A step whose terms sum to a negative number gives 0, "
+        "so keep a positive task term that outweighs the penalties (exp(-error^2 / sigma) kernels work well).",
+        "- Because of that floor, a term that pays for change (speed toward a goal, a rise in height or pitch) "
+        "is only safe while the step's total stays above 0. Where the total is at or below 0, undoing the "
+        "progress costs nothing, so the policy can earn by going back and forth: rear up, drop, rear up again; "
+        "push the ball in, out and in again. For anything that must be reached and then held, pay mostly for "
+        "the state itself (how high, how pitched, how close: a level, not a rate), keep any rate term small "
+        "beside it, and make sure the steps where progress is lost still have a positive total to lose from.",
+    ]
 
 CTRL_DT = 0.02  # seconds per policy step
 EPISODE_STEPS = 1000  # 20 s
@@ -94,6 +124,9 @@ POSE_METRICS: dict[str, tuple[str, float, float]] = {
     "feet_off_mean": ("mean number of feet off the floor, 0 to 4 (about 2 in a trot, 0 standing)", 0.0, 4.0),
     "front_off_held_s": ("longest unbroken stretch with both front feet off the floor, s", 0.0, 20.0),
     "rear_off_held_s": ("longest unbroken stretch with both rear feet off the floor, s", 0.0, 20.0),
+    "front_off_height": ("mean base height while both front feet are off the floor, m; 0 if they never are. "
+                         "A real hind-leg stand is 0.35 or more; sitting on the rump with the front legs up is about 0.2",
+                         0.0, 1.0),
     "pitch_deg": ("mean body pitch, degrees; positive = nose up (about 60 to 90 standing on the hind legs)",
                   -90.0, 90.0),
     "abs_roll_deg": ("mean absolute body roll, degrees (0 level, 90 on its side)", 0.0, 180.0),
@@ -220,9 +253,7 @@ def describe(
     lines += [
         "",
         "How the reward is used:",
-        "- Return a dict of named scalar terms. Each step the terms are summed, multiplied by "
-        f"{CTRL_DT}, and clipped below at 0. A step whose terms sum to a negative number gives 0, "
-        "so keep a positive task term that outweighs the penalties (exp(-error^2 / sigma) kernels work well).",
+        *reward_use_lines(CTRL_DT),
         "- The episode ends early only if the robot flips upside down (up_z < 0).",
         "- The robot starts standing, with a random heading and small random velocities.",
     ]

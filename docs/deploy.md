@@ -34,16 +34,9 @@ Connect with the pod's **Connect → SSH over exposed TCP** command (`ssh root@<
 
 ## 2. Clone
 
-`yih0nk/rewardsmith` is private: you need read access (ask Yihan), plus a GitHub token
-(github.com → Settings → Developer settings → Personal access tokens → fine-grained, read-only "Contents" on this repo).
-
 ```bash
 cd /workspace && git clone https://github.com/yih0nk/rewardsmith.git && cd rewardsmith
 ```
-
-Git asks for a username (your GitHub username) and a password: paste the token. It isn't stored.
-
-No GitHub access? From a laptop that has the repo: `rsync -a --exclude .venv --exclude node_modules --exclude web/dist --exclude .env -e "ssh -p <port> -i <key>" rewardsmith/ root@<ip>:/workspace/rewardsmith/`.
 
 ## 3. Python, JAX, Playground, robot models
 

@@ -38,6 +38,15 @@ class Attempt:
 
 
 @dataclass
+class Rival:
+    """Another scored reward from the same search, shown to the editor beside the one it revises."""
+
+    score: float
+    source: str
+    critique: str
+
+
+@dataclass
 class Review:
     score: float  # 0 to 10: how well the rollout matches the request
     critique: str  # what went wrong and what to change
@@ -72,7 +81,9 @@ class Editor(Protocol):
         k: int,
         history: Sequence[Attempt] = (),
     ) -> list[Draft] | list[tuple[str, str]]:
-        """Return k revisions, each with its diff against best_source."""
+        """Return k revisions, each with its diff against best_source. Editors may also take
+        trends (sim.progress.term_trends of the run) and rival (a Rival); the worker passes
+        each only to editors whose revise names it."""
         ...
 
 

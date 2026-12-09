@@ -39,7 +39,8 @@ base_height is mean metres (about 0.28 standing); upright is the mean up-axis z 
 fell is 1 if it flipped; term_* are per-term episode rewards from the reward function.
 Pose metrics, over the same rollout: front_feet_off and rear_feet_off are the fraction of time
 both front (or both rear) feet are off the floor, front_off_held_s and rear_off_held_s the longest
-unbroken stretch of that in seconds, feet_off_mean the mean number of feet in the air, pitch_deg
+unbroken stretch of that in seconds, front_off_height the mean base height while the front feet are up
+(0.35 m or more is a real hind-leg stand, about 0.2 m is sitting on the rump), feet_off_mean the mean number of feet in the air, pitch_deg
 the mean body pitch (nose up positive; about 60-90 standing on the hind legs) and abs_roll_deg
 the mean roll. For a pose request, judge the pose from these and the frames, not from height.
 When the scene has a target object, the task metrics come from 32 fresh 10 s episodes. The

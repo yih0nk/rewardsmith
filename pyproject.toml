@@ -32,6 +32,7 @@ dev = [
 [project.scripts]
 rewardsmith-server = "rewardsmith.server:main"
 rewardsmith-worker = "rewardsmith.orchestrator:main"
+rewardsmith-demo = "rewardsmith.demo:main"
 
 [build-system]
 requires = ["setuptools>=68"]

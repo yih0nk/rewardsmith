@@ -46,6 +46,16 @@ def test_rearing_up_lifts_the_front_feet_and_pitches_nose_up(env):
     assert m["pitch_deg"] == pytest.approx(12 / 20 * 60, abs=1)
 
 
+def test_height_while_reared_up_tells_a_stand_from_a_rump_sit(env):
+    stand, sit = _reared(env, 60), _reared(env, 60)
+    stand[2], sit[2] = 0.40, 0.21  # same pitch and front feet up; only the base height differs
+    padding = [env._init_q] * 30  # most of the rollout on all fours, at 0.28 m
+    tall, low = pose.metrics(env, np.stack(padding + [stand] * 10)), pose.metrics(env, np.stack(padding + [sit] * 10))
+    assert tall["front_off_height"] == pytest.approx(0.40) and low["front_off_height"] == pytest.approx(0.21)
+    assert tall["front_feet_off"] == low["front_feet_off"] == pytest.approx(0.25)
+    assert pose.metrics(env, np.stack(padding))["front_off_height"] == 0.0  # never reared up
+
+
 def test_pitch_matches_the_reward_features(env):
     # The writer is told pitch = arcsin(-gravity[0]); check that sign against the env.
     import jax

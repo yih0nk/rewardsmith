@@ -36,6 +36,8 @@ const EVENT_KINDS: Record<string, string> = {
   error: "error",
   followup: "follow-up",
   mode: "mode",
+  coach: "coach",
+  coach_fix: "coach's fix",
 };
 
 // The gutter number: a conversation's turns count 01, 02, … rather than sharing the page counter.
@@ -193,6 +195,11 @@ export default function RequestDetail({
         <span className="tag body-tag" title={detail.body_reason ?? undefined}>
           {bodyLabel(detail.body, health)}
         </span>
+        {detail.recorded && (
+          <span className="tag rollout" title={detail.recorded}>
+            Recorded run
+          </span>
+        )}
         <span className="exp-id num">
           Run #{detail.id}
           {Number.isFinite(detail.created_at) && (
@@ -526,7 +533,7 @@ export default function RequestDetail({
                 {/* Here rather than next to Refine this, so it is never clicked by mistake. */}
                 {(candidate.status === "trained" ||
                   candidate.status === "scored") && (
-                  <FlagControl key={candidate.id} candidate={candidate} />
+                  <FlagControl key={`flag-${candidate.id}`} candidate={candidate} />
                 )}
                 {candidate.error && (
                   <pre className="error" role="alert">
@@ -534,7 +541,7 @@ export default function RequestDetail({
                   </pre>
                 )}
                 <RewardCurve
-                  key={candidate.id}
+                  key={`curve-${candidate.id}`}
                   curve={candidate.progress?.curve}
                   live={Boolean(live)}
                 />
@@ -704,16 +711,19 @@ function TurnMeta({ detail, health }: { detail: Detail; health: Health | null })
   const followUp = (detail.turn ?? 1) > 1;
   // Why Claude picked this robot (Auto), on the task's first turn.
   const why = !followUp && detail.body && detail.body_reason;
-  if (!detail.mode && !followUp && !why) return null; // a run from before modes
+  if (!detail.mode && !followUp && !why && !detail.recorded) return null; // a run from before modes
   const mode = detail.mode ?? "effort";
   const t = detail.target;
   return (
     <p className="turn-meta">
       {followUp && <span className="tag">Follow-up</span>}
-      <span>
-        {modeLabel(mode)} · {modelLabel(detail.model ?? MODE_MODEL[mode])}
-        {detail.training_steps != null && ` · ${detail.training_steps / 1_000_000}M steps per candidate`}
-      </span>
+      {(detail.mode || !detail.recorded) && (
+        <span>
+          {modeLabel(mode)} · {modelLabel(detail.model ?? MODE_MODEL[mode])}
+          {detail.training_steps != null && ` · ${detail.training_steps / 1_000_000}M steps per candidate`}
+        </span>
+      )}
+      {detail.recorded && <span>{detail.recorded}: real training, video and critique</span>}
       {why && (
         <span className="body-why">
           Using the {bodyLabel(detail.body, health)}: {detail.body_reason}

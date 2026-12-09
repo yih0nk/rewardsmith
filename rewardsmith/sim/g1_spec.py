@@ -4,7 +4,7 @@ The FEATURES list is the contract with the reward writer: g1.G1Env.features()
 must return exactly these keys and shapes (a test checks it).
 """
 
-from .go1_spec import Feature
+from .go1_spec import Feature, reward_use_lines
 from .scene import EMPTY, SceneSpec
 
 CTRL_DT = 0.02  # seconds per policy step
@@ -142,9 +142,7 @@ def describe(
         "off the floor when its foot_contact is 0.",
         "",
         "How the reward is used:",
-        f"- Return a dict of named scalar terms. Each step the terms are summed, multiplied by {CTRL_DT}, and "
-        "clipped below at 0, so keep a positive task term that outweighs the penalties "
-        "(exp(-error^2 / sigma) kernels work well).",
+        *reward_use_lines(CTRL_DT),
         f"- The robot has fallen, and the episode ends, when up_z < {FALL_UP_Z} or base_height < {FALL_HEIGHT} m, "
         "or a foot hits the other leg.",
         "- The robot starts standing with knees bent, a random heading and small random velocities.",

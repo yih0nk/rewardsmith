@@ -7,6 +7,7 @@ measured run time: it sets how many candidates and rounds fit in the weekend.
 
 import functools
 import json
+import math
 import os
 import time
 from collections.abc import Callable, Mapping
@@ -103,6 +104,22 @@ def ppo_kwargs(
         ppo_networks.make_ppo_networks, **dict(cfg.network_factory)
     )
     return kwargs
+
+
+def steps_between_resets(kwargs: Mapping[str, Any]) -> int:
+    """Control steps each training robot runs before brax resets every one of them.
+
+    brax trains in epochs and, with num_resets_per_eval > 0, hard-resets all envs after
+    each. A policy never trains on a moment later in an episode than this, so it should
+    cover the 10 s the success check runs (base.ROLLOUT_STEPS); see docs/known-issues.md.
+    With num_resets_per_eval = 0 robots only reset when they fall or the episode ends.
+    """
+    if not kwargs.get("num_resets_per_eval"):
+        return int(kwargs["episode_length"])
+    per_update = kwargs["batch_size"] * kwargs["unroll_length"] * kwargs["num_minibatches"] * kwargs.get("action_repeat", 1)
+    epochs = max(kwargs["num_evals"] - 1, 1) * kwargs["num_resets_per_eval"]
+    updates = math.ceil(kwargs["num_timesteps"] / (epochs * per_update))
+    return min(int(kwargs["episode_length"]), updates * per_update // kwargs["num_envs"])
 
 
 def randomizer(body: str | None = None) -> Callable[..., Any]:

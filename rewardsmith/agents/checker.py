@@ -108,9 +108,11 @@ Write 1 to {MAX_CLAUSES} clauses, each "metric op value" with op "<", ">", "<=" 
 - For a locomotion request that merely mentions scenery, keep its locomotion checks.
 - Pose requests (stand on the hind legs, lift the front paws, a handstand, sit up) must
   check the pose itself with the pose metrics, e.g. standing on the hind legs:
-  front_feet_off >= 0.6, pitch_deg >= 45 and base_height >= 0.3, plus front_off_held_s >= the
+  front_feet_off >= 0.6, pitch_deg >= 45 and front_off_height >= 0.3, plus front_off_held_s >= the
   seconds asked for when it must hold it. The height matters: sitting back on the rump with the
-  front legs up has the same pitch at about 0.2 m. Staying upright or low speed alone is not the pose.
+  front legs up has the same pitch at about 0.2 m, and front_off_height is measured only while the
+  front feet are up (base_height averages in the time spent on all fours). Staying upright or low
+  speed alone is not the pose.
 - Every request that names something measurable needs a clause that measures it: a pose
   needs a pose metric, walking forward or backward needs forward_velocity, spinning needs
   yaw_rate. Staying upright and not falling never count as the task on their own.
@@ -207,8 +209,23 @@ def evaluate(spec: list[dict[str, Any]], metrics: dict[str, Any]) -> dict[str, A
         if isinstance(actual, bool) or not isinstance(actual, (int, float)) or not math.isfinite(actual):
             actual = None  # missing or NaN: the clause fails, and the result stays valid JSON
         ok = actual is not None and OPS[c["op"]](actual, c["value"])
-        results.append({**c, "actual": actual, "pass": ok})
+        results.append({**c, "actual": actual, "pass": ok, "margin": clause_margin(c, actual)})
     return {"pass": all(r["pass"] for r in results), "clauses": results}
+
+
+MARGIN_FLOOR = 0.05  # of the metric's range: the least a threshold counts as, so "< 0" has a scale
+
+
+def clause_margin(clause: dict[str, Any], actual: float | None) -> float | None:
+    """How far a clause is cleared (positive) or missed (negative), as a fraction of its
+    threshold, clipped to [-1, 3] (clearing it fourfold is as good as it counts). None when the
+    run didn't report the metric. ranking.py orders candidates by these when the critic's scores tie."""
+    if actual is None:
+        return None
+    _, lo, hi = METRICS.get(clause["metric"], ("", 0.0, 1.0))  # outcome rates run 0 to 1
+    scale = max(abs(clause["value"]), MARGIN_FLOOR * (hi - lo))
+    diff = actual - clause["value"] if clause["op"] in (">", ">=") else clause["value"] - actual
+    return round(max(-1.0, min(3.0, diff / scale)), 4)
 
 
 def describe(check: dict[str, Any]) -> str:
@@ -219,7 +236,14 @@ def describe(check: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-REACH_REQUEST = re.compile(r"\b(?:reach(?:es|ing|ed)?|approach(?:es|ing|ed)?|touch(?:es|ing|ed)?|(?:walk|run|go|move|get|navigate|head|travel)(?:\s+\w+){0,2}\s+(?:to|toward|towards)|enter(?:s|ing|ed)?|(?:go|walk|move)\s+(?:inside|into))\b", re.I)
+# "to the left" is a direction, not a place: "walk sideways to the left" asked for no object, yet
+# the check demanded reaching one and the run (critic score 8) could never pass.
+_DIRECTION = (r"(?!\s+(?:(?:the|its|your|his|her|one|either|each)\s+)?(?:left|right|sides?|front|back|rear|north|south|east|west)\b"
+              r"(?=\s*(?:$|[.,;!]|(?:and|then|while|for|at|as|in|without|with)\b)))")
+REACH_REQUEST = re.compile(
+    r"\b(?:reach(?:es|ing|ed)?|approach(?:es|ing|ed)?|touch(?:es|ing|ed)?"
+    r"|(?:walk|run|go|move|get|navigate|head|travel)(?:\s+\w+){0,2}\s+(?:to|toward|towards)\b" + _DIRECTION +
+    r"|enter(?:s|ing|ed)?|(?:go|walk|move)\s+(?:inside|into))\b", re.I)
 ACTION_WORDS = {
     "forward": r"\b(?:walk|run|move)(?:\s+\w+)?\s+forwards?\b",
     "backward": r"\b(?:walk|run|move)(?:\s+\w+)?\s+backwards?\b",
@@ -227,7 +251,7 @@ ACTION_WORDS = {
     "push": r"\b(?:push\w*|kick\w*|dribbl\w*|shov\w*|nudg\w*)\b",
     "climb": r"\b(?:climb\w*|mount\w*|step onto)\b",
     "avoid": r"\b(?:avoid\w*|around\s+(?:the|a|an)\s+\w+|without (?:touching|hitting))\b",
-    "stand_still": r"\b(?:stand still|stop|stay still|stand on (?:the |a )?(?:[a-z]+ )?(?:box|step|platform))\b",
+    "stand_still": r"\b(?:stand still|(?<!without )(?<!never )(?<!not )(?<!n't )stop|stay still|stand on (?:the |a )?(?:[a-z]+ )?(?:box|step|platform))\b",
 }
 
 
@@ -280,6 +304,20 @@ def _kinds(metric: str, scene: SceneSpec) -> set[str]:
 EPISODE_FALLS = frozenset({"scene_fell", "target_fell"})
 
 
+_MOVE_VERBS = r"(?:move|bring|take|get|put|roll|carry|deliver|send|guide|drive|hit|knock)s?"
+
+
+def moves_target(request: str, scene: SceneSpec) -> bool:
+    """True when the request has the robot move the scene's target object somewhere ("move the
+    ball to its destination", "get it into the zone"), not go to it ("walk up to the ball")."""
+    target = scene.target_object
+    if target is None or not target.movable:
+        return False
+    names = "|".join(sorted({re.escape(target.name.replace("_", " ")), re.escape(target.kind), "it", "them"}))
+    return bool(re.search(
+        rf"\b{_MOVE_VERBS}\s+(?:(?:the|a|an|that|this|its)\s+)?(?:\w+\s+)?(?:{names})\b", request, re.I))
+
+
 def default_scene_check(scene: SceneSpec | None) -> list[dict[str, Any]] | None:
     """The check a scene's layout implies, for when Claude's can't be validated: deliver the
     target to its goal zone, or reach a fixed target, without falling. None for other scenes."""
@@ -307,9 +345,10 @@ def validate_for_scene(clauses: Any, request: str, scene: SceneSpec | None) -> l
         raise SpecError("target metrics require a fixed scene target; use named outcomes for movable objects")
     actions = required_actions(request)
     goal = scene.goal_object
-    if goal is not None and goal.kind == "zone" and "reach" in actions:
-        # "move the ball to the destination" reads as reaching, but the scene says the ball must
-        # get to its goal zone: that's a push, and target_reached can't measure a movable target.
+    if goal is not None and goal.kind == "zone" and "reach" in actions and moves_target(request, scene):
+        # "move the ball to the destination" reads as reaching, but it is the ball that must get
+        # to its goal zone: that's a push, and target_reached can't measure a movable target.
+        # "walk up to the ball" in the same scene stays a reach.
         actions = (actions - {"reach"}) | {"push"}
     ordered = bool(re.search(r"\b(?:then|after|before)\b", request, re.I))
     if not ordered and actions <= {"forward", "backward", "spin"}:

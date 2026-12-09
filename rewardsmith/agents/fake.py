@@ -198,11 +198,16 @@ class FakeChecker:
         text = request.lower()
         if "pose" in core_intents(request):  # a stand on the hind legs, by default
             core = [{"metric": "front_feet_off", "op": ">=", "value": 0.6},
-                    {"metric": "pitch_deg", "op": ">=", "value": 45.0}]
+                    {"metric": "pitch_deg", "op": ">=", "value": 45.0},
+                    {"metric": "front_off_height", "op": ">=", "value": 0.3}]
         elif "backward" in text:
             core = [{"metric": "forward_velocity", "op": "<", "value": -0.3}]
         elif "spin" in text or "turn" in text:
             core = [{"metric": "abs_yaw_rate", "op": ">", "value": 1.0},
+                    {"metric": "abs_forward_velocity", "op": "<", "value": 0.3}]
+        elif "sideways" in text or "strafe" in text:  # to the robot's left unless it says right
+            core = [{"metric": "lateral_velocity", "op": "<", "value": -0.3} if "right" in text
+                    else {"metric": "lateral_velocity", "op": ">", "value": 0.3},
                     {"metric": "abs_forward_velocity", "op": "<", "value": 0.3}]
         elif "walk" in text or "run" in text or "forward" in text:
             core = [{"metric": "forward_velocity", "op": ">", "value": 0.3}]
@@ -214,7 +219,7 @@ class FakeChecker:
 class FakeCritic:
     def review(self, request: str, result: RunResult, check: dict[str, Any] | None = None) -> Review:
         score = float(result.metrics.get("fake_quality", 5.0))
-        return Review(score=score, critique=f"Fake critique for '{request}': try a stronger task term.")
+        return Review(score=score, critique="Canned critique from the fake LLM (no video was judged): try a stronger task term.")
 
 
 class FakeRanker:

@@ -71,7 +71,9 @@ export default function App() {
         setListError("");
         if (firstLoad.current) {
           firstLoad.current = false;
-          if (!readRoute()) setRoute(data[0]?.id ?? "new");
+          // Land on a run that is still going; otherwise on the new-task page and its showcase.
+          const live = data.find((r) => ["queued", "running", "paused"].includes(r.status));
+          if (!readRoute()) setRoute(live?.id ?? "new");
         }
       } catch (error) {
         if (active) setListError(`Cannot load tasks: ${String(error)}`);
@@ -157,7 +159,11 @@ export default function App() {
 
   const conversations = conversationsFromRequests(runs);
   const hall = route === "hall";
-  const current = conversations.find((c) => c.id === route) ?? null;
+  // A route may name any turn's run id (a follow-up's too): open the conversation that holds it.
+  const current =
+    conversations.find((c) => c.id === route) ??
+    conversations.find((c) => c.turns.some((t) => t.requestId === route)) ??
+    null;
 
   // A new task starts with an empty follow-up box aimed at its best candidate. The
   // follow-up is Instant, on the model the task's latest turn used, so the box never

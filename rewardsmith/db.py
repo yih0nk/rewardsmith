@@ -111,7 +111,8 @@ ADDED_COLUMNS = {
                  "training_steps": "INTEGER",  # optional per-candidate budget, including continued training
                  # The robot (sim/bodies). Rows from before bodies read as the Go1; NULL on a new task = Auto,
                  # until the worker's body router picks one. body_reason: the router's one line on why.
-                 "body": "TEXT DEFAULT 'go1'", "body_reason": "TEXT"},
+                 "body": "TEXT DEFAULT 'go1'", "body_reason": "TEXT",
+                 "recorded": "TEXT"},  # set on a bundled sample run (samples.py): where it was recorded
     "candidates": {
         "flagged_at": "REAL",
         "flag_note": "TEXT",
@@ -296,6 +297,16 @@ def coach_notes(conn: sqlite3.Connection, rid: str, round_n: int, idx: int) -> l
     """The live coach's notes on one candidate, oldest first."""
     rows = conn.execute(
         "SELECT message FROM events WHERE request_id = ? AND kind = 'coach' AND round_n = ? AND candidate = ? ORDER BY id",
+        (rid, round_n, idx),
+    ).fetchall()
+    return [r["message"] for r in rows]
+
+
+def coach_fixes(conn: sqlite3.Connection, rid: str, round_n: int, idx: int) -> list[str]:
+    """What the live coach said to change in one candidate's reward (its revise and kill
+    verdicts), oldest first. The board's notes are in coach_notes; these are for the editor."""
+    rows = conn.execute(
+        "SELECT message FROM events WHERE request_id = ? AND kind = 'coach_fix' AND round_n = ? AND candidate = ? ORDER BY id",
         (rid, round_n, idx),
     ).fetchall()
     return [r["message"] for r in rows]

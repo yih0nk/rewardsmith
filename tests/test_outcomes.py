@@ -74,8 +74,8 @@ def test_climb_requires_support_and_stand_requires_a_fresh_still_interval():
     assert measure(scene, start, [unsupported] * 20, "climb:step")[0] == 0
     assert measure(scene, start, [atop] * 14, "sequence:climb:step>stand_on:step")[0] == 0
     assert measure(scene, start, [atop] * 15, "sequence:climb:step>stand_on:step")[0] == 1
-    moving = {**atop, "speed": 0.3}
-    assert measure(scene, start, [moving] * 20, "stand_on:step")[0] == 0
+    turning = {**atop, "yaw_rate": 0.5}
+    assert measure(scene, start, [turning] * 20, "stand_on:step")[0] == 0
 
 
 def test_avoidance_requires_progress_and_detects_a_swept_crossing():
@@ -139,8 +139,22 @@ def test_explicit_hold_duration_is_measured_after_the_previous_stage():
     start = frame(objects={"ball": (2, 0, 0.15)})
     reached = frame(x=2, objects={"ball": (2, 0, 0.15)})
     metric = "sequence:reach:ball>stand_still@2"
-    assert measure(scene, start, [reached] * 20, metric)[0] == 0
-    assert measure(scene, start, [reached] * 21, metric)[0] == 1
+    # The first 0.5 s after arriving still has the approach in its window, then 2 s of holding.
+    assert measure(scene, start, [reached] * 24, metric)[0] == 0
+    assert measure(scene, start, [reached] * 25, metric)[0] == 1
+
+
+def test_standing_still_is_net_motion_so_action_noise_jitter_passes_and_drift_fails():
+    scene, start = world(), frame()
+    # Zero-mean jitter far over the limits on single steps, as sampled actions cause.
+    jitter = [{**frame(x=0.004 * (-1) ** i), "speed": 0.18, "yaw_rate": 0.8 * (-1) ** i} for i in range(20)]
+    assert measure(scene, start, jitter, "stand_still")[0] == 1
+    drift = [frame(x=0.015 * (i + 1)) for i in range(20)]  # a steady 0.15 m/s
+    assert measure(scene, start, drift, "stand_still")[0] == 0
+    slow_turn = [{**frame(), "yaw_rate": 0.3} for _ in range(20)]
+    assert measure(scene, start, slow_turn, "stand_still")[0] == 0
+    tipped = [{**frame(), "up": 0.5} for _ in range(20)]
+    assert measure(scene, start, tipped, "stand_still")[0] == 0
 
 
 @pytest.mark.parametrize("duration", ["nan", "inf", "0", "-1", "11", "oops"])

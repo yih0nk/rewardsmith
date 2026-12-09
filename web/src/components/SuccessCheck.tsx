@@ -7,12 +7,20 @@ function need(metric: string, op: string, threshold: number): string {
   return `${op} ${checkValue(metric, threshold)}`;
 }
 
+// "+63%": cleared by 63% of the threshold; the worker ranks tied runs by these.
+function margin(value: number | null | undefined): string {
+  if (value == null) return "";
+  const pct = Math.round(value * 100);
+  return `${pct > 0 ? "+" : pct < 0 ? "−" : ""}${Math.abs(pct)}%${value >= 3 ? "+" : ""}`;
+}
+
 // Short headers that never break mid-word; plain metric names, with the raw name on hover.
 export default function SuccessCheck({ check }: { check: CheckResult }) {
   const verified = check.verified !== false;
   // One fall row: the per-episode rate, not also the single test run's "fell".
   const { shown, hidden } = visibleClauses(check.clauses ?? []);
   const passed = shown.filter((c) => c.pass).length;
+  const hasMargin = verified && shown.some((c) => c.margin != null);
   const hiddenFail = verified && hidden.some((c) => !c.pass);
   return (
     <div className="success-check">
@@ -35,6 +43,11 @@ export default function SuccessCheck({ check }: { check: CheckResult }) {
                 <th scope="col">Metric</th>
                 <th scope="col">Got</th>
                 <th scope="col">Need</th>
+                {hasMargin && (
+                  <th scope="col" title="How far past (+) or short of (−) the threshold, as a share of it. Runs the critic scores alike are ranked by this.">
+                    Margin
+                  </th>
+                )}
                 <th scope="col">Result</th>
               </tr>
             </thead>
@@ -50,6 +63,11 @@ export default function SuccessCheck({ check }: { check: CheckResult }) {
                   <td className="num">
                     {need(clause.metric, clause.op, clause.value)}
                   </td>
+                  {hasMargin && (
+                    <td className="num">
+                      {clause.metric === "fell" ? "" : margin(clause.margin)}
+                    </td>
+                  )}
                   <td
                     className={verified ? (clause.pass ? "pass" : "fail") : ""}
                   >

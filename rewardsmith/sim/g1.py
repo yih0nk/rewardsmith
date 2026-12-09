@@ -36,6 +36,7 @@ from .g1_spec import (
     STOCK_WEIGHT, features_for,
 )
 from .go1 import RewardFn, default_impl
+from .go1_spec import reward_floor
 from .reward_slot import load_reward
 from .scene import EMPTY, SceneSpec
 
@@ -134,7 +135,8 @@ class G1Env(joystick.Joystick):
         if self._walker is not None:
             state, action = self._steer(state, action)
         state = super().step(state, action)
-        state = state.replace(reward=jnp.maximum(state.reward, 0.0))  # like the Go1's: clipped below at 0
+        if reward_floor():  # like the Go1's: clipped below at 0, unless REWARDSMITH_REWARD_FLOOR=0
+            state = state.replace(reward=jnp.maximum(state.reward, 0.0))
         if self._behavior_metrics:
             state.metrics.update(self.behavior(state.data))
         return state

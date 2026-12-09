@@ -3,10 +3,12 @@
 import ast
 import hashlib
 import json
+import os
 import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 
 from .base import Cull, Job, OnDone, RunResult, Stopped, run_sequentially
@@ -24,6 +26,14 @@ FAKE_EVAL_S = 9.0
 # fixed in 3.11.6) when threads parse at once or after an earlier parse error; the worker gates
 # drafts in threads. So parse one thread at a time, and retry once on that error.
 _PARSE_LOCK = threading.Lock()
+
+
+def _pace() -> float:
+    """Seconds a fake run takes (REWARDSMITH_FAKE_PACE), so the board's live view has something to show. 0 = instant."""
+    try:
+        return max(0.0, float(os.environ.get("REWARDSMITH_FAKE_PACE", "0") or 0))
+    except ValueError:
+        return 0.0
 
 
 def _parse(source: str) -> ast.Module:
@@ -90,9 +100,12 @@ class FakeSimulator:
         self, jobs: list[Job], scene: SceneSpec | None = None, cull: Cull | None = None,
         on_done: OnDone | None = None,
     ) -> list[RunResult | Stopped | str]:
+        paced = _pace() > 0 and len(jobs) > 1
         if cull is None:
-            return list(run_sequentially(self, jobs, scene, on_done))
-        results: list[RunResult | Stopped | str] = list(run_sequentially(self, jobs, scene))
+            return self._side_by_side(jobs, scene, on_done) if paced else list(run_sequentially(self, jobs, scene, on_done))
+        results: list[RunResult | Stopped | str] = (
+            self._side_by_side(jobs, scene, None) if paced else list(run_sequentially(self, jobs, scene))
+        )
         # Every fake run is already "done", with its whole curve on disk; let the cull
         # pick its rungs from those curves, then stop whoever it names.
         live = {i for i, r in enumerate(results) if isinstance(r, RunResult)}
@@ -110,14 +123,37 @@ class FakeSimulator:
         return results
 
 
+    def _side_by_side(
+        self, jobs: list[Job], scene: SceneSpec | None, on_done: OnDone | None
+    ) -> list[RunResult | Stopped | str]:
+        """A paced round trains its candidates at once, like the GPU does. on_done runs on the caller's thread."""
+        def one(i: int) -> tuple[int, RunResult | str]:
+            source, out_dir, *start = jobs[i]
+            try:
+                return i, self.run(source, out_dir, scene, **(start[0] if start else {}))
+            except Exception as exc:
+                return i, f"{type(exc).__name__}: {exc}"
+
+        results: list[RunResult | Stopped | str] = [""] * len(jobs)
+        with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
+            for done in as_completed([pool.submit(one, i) for i in range(len(jobs))]):
+                i, results[i] = done.result()
+                if on_done:
+                    on_done(i, results[i])
+        return results
+
+
 def _write_fake_progress(out_dir: Path, curve: list[float], terms: dict[str, float]) -> None:
     """Write the same progress.json a real run would, all at once, ending in "done".
     Each term ramps up to its final metric value along with the episode reward."""
     wall = [0.0]
+    pace = _pace()  # split 20% compiling, 70% training, 10% rendering
     progress = ProgressWriter(out_dir, FAKE_TOTAL_STEPS, clock=lambda: wall[0])
     progress.stage("compiling")
+    time.sleep(pace * 0.2)
     for i, reward in enumerate(curve):
         frac = (i + 1) / len(curve)
+        time.sleep(pace * 0.7 / len(curve))
         wall[0] = round(FAKE_COMPILE_S + i * FAKE_EVAL_S, 1)
         progress.point(SimpleNamespace(
             steps=int(FAKE_TOTAL_STEPS * frac),
@@ -127,6 +163,7 @@ def _write_fake_progress(out_dir: Path, curve: list[float], terms: dict[str, flo
         ))
     wall[0] += 6.0  # rollout and video
     progress.stage("rendering")
+    time.sleep(pace * 0.1)
     progress.stage("done")
 
 

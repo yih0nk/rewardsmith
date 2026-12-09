@@ -39,12 +39,12 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Iterator, Sequence
 
-from . import config, db, modes
+from . import config, db, modes, ranking
 from .agents import checker as check_spec
-from .agents.base import Attempt, Checker, Coach, Critic, Draft, Editor, Ranker, Scener, Writer
+from .agents.base import Attempt, Checker, Coach, Critic, Draft, Editor, Ranker, Rival, Scener, Writer
 from .agents.editor import unified_diff
 from .agents.router import cards as body_cards
-from .coaching import ACTED, ADVISORY, LAST_RUNNER, QUOTA, TOO_EARLY, Call, LiveCoach
+from .coaching import ACTED, ADVISORY, LAST_RUNNER, QUOTA, STOP_VERDICTS, TOO_EARLY, Call, LiveCoach
 from .search import Halving
 from .sim import bodies
 from .sim import progress as sim_progress
@@ -67,10 +67,12 @@ class Best:
     critique: str
     metrics: dict[str, Any]
     passed: bool = True  # the success check held (True when there is no check)
+    check: dict[str, Any] | None = None  # checker.evaluate's result, for the margins
+    out_dir: Path | None = None  # where it trained: its progress.json has the per-term curve
 
-    def rank(self) -> tuple[bool, float]:
-        """A run that passes the check beats any that doesn't; then the higher score wins."""
-        return (self.passed, self.score)
+    def rank(self) -> ranking.Key:
+        """Passing the check first, then the critic's band, then the check margins (ranking.py)."""
+        return ranking.key(self.passed, self.score, self.check)
 
 
 @dataclass
@@ -129,7 +131,7 @@ def run_request(
     k = halving[0] if halving else settings.candidates_per_round
     # A resumed run picks up after its last finished round, with the same scene and check.
     # ranked: every scored candidate, best first; history: the same, in the order they were scored.
-    start, best, ranked, history = _resume_state(conn, rid)
+    start, best, ranked, history = _resume_state(conn, rid, settings.artifacts_dir)
     if follow_up is not None and not history:  # later rounds of a follow-up still see the earlier turns
         history = list(follow_up.history)
     warm_up = getattr(sim, "warm_up", None)
@@ -195,7 +197,8 @@ def run_request(
                         ideas = {"on_idea": on_rest} if _accepts(writer.write, "on_idea") else {}
                         drafts += [_as_draft(d) for d in writer.write(text, env_doc, rest, **ideas)]
                     elif rest:
-                        drafts += _revise(editor, text, env_doc, ranked[: settings.carry_top], rest, history, on_rest)
+                        drafts += _revise(editor, text, env_doc, ranked[: settings.carry_top], rest, history, on_rest,
+                                          rivals=ranked)
             except Exception as exc:
                 if best is None:  # nothing to show yet: let the worker fail the request
                     raise
@@ -234,6 +237,7 @@ def run_request(
             for cid, _, _ in ready:  # so the board can tell "waiting" from "training"
                 db.set_candidate(conn, cid, status="training")
             parents = {cid: d.parent for d, cid in zip(drafts, cids)}
+            out_dirs = {cid: out_dir for cid, _, out_dir in ready}
             jobs: list[tuple[Any, ...]] = [
                 (src, out_dir, *(_start_from(trained_dirs, parents[cid], best, settings.continue_steps)
                                  if settings.continue_rounds else ()))
@@ -280,13 +284,16 @@ def run_request(
             for (cid, src, result, check), review in zip(trained, reviews):
                 if isinstance(review, Exception):  # _Judge already marked it failed
                     continue
-                scored = Best(cid, src, review.score, review.critique, result.metrics, check["pass"] if check else True)
+                fixes = db.coach_fixes(conn, rid, n, cids.index(cid))
+                scored = Best(cid, src, review.score, review.critique + _coach_section(fixes), result.metrics,
+                              check["pass"] if check else True, check, out_dirs.get(cid))
                 ranked.append(scored)
                 history.append(Attempt(n, cids.index(cid), review.score, review.critique, req.get("turn") or 1))
                 if round_best is None or scored.rank() > round_best.rank():
                     round_best = scored
             # Passing runs first, then by score. Stable: on a tie the earlier candidate stays ahead.
             ranked.sort(key=lambda b: b.rank(), reverse=True)
+            _log_pick(conn, rid, cids, [b for b in ranked if b.candidate_id in cids])
 
             db.finish_round(conn, round_id, round_best.candidate_id if round_best else None)
             if round_best and (best is None or round_best.rank() > best.rank()):
@@ -304,6 +311,25 @@ def run_request(
     early.close()  # drafts for a round that won't run
     db.set_request(conn, rid, succeeded=int(best is not None and _succeeded(best, settings)))
     return best
+
+
+def _coach_section(fixes: Sequence[str]) -> str:
+    """The coach's mid-training diagnoses of a reward, as a critique section for the editor."""
+    if not fixes:
+        return ""
+    return ("\n\nWhat the live training coach said to change in this reward, while it trained:\n"
+            + "\n".join(f"- {f}" for f in fixes))
+
+
+def _log_pick(conn: sqlite3.Connection, rid: str, cids: list[int], order: list[Best]) -> None:
+    """Say on the board why this round's first beat its second, when the critic's score alone didn't."""
+    if len(order) < 2 or order[0].score > order[1].score:
+        return
+    first, second = order[0], order[1]
+    db.log_event(conn, rid, "round",
+                 f"Candidate {cids.index(first.candidate_id) + 1} ranks above candidate "
+                 f"{cids.index(second.candidate_id) + 1} ({first.score:g} vs {second.score:g} from the critic): "
+                 f"{ranking.why(first.rank(), second.rank())}")
 
 
 def _start_from(
@@ -461,6 +487,11 @@ def _live_coach(
                  ADVISORY: " (Advice only: the coach doesn't stop runs.)"}.get(action, "")
         message = f"Candidate {idx[call.idx] + 1} at {call.steps / 1e6:.1f}M steps: {obs.note}{after}"
         _locked(lock, db.log_event, conn, rid, "coach", message, round_n=round_n, candidate=idx[call.idx])
+        if obs.verdict in STOP_VERDICTS and obs.diagnosis:
+            # Kept whether or not the run was stopped: the editor reads it when it revises this reward.
+            _locked(lock, db.log_event, conn, rid, "coach_fix",
+                    f"At {call.steps / 1e6:.1f}M steps ({obs.verdict}): {obs.diagnosis}",
+                    round_n=round_n, candidate=idx[call.idx])
 
     def on_stop(i: int, call: Call, metrics: dict[str, Any]) -> None:
         obs = call.observation
@@ -500,7 +531,7 @@ def _offset(on_idea: Any, by: int) -> Any:
 
 
 def _resume_state(
-    conn: sqlite3.Connection, rid: str
+    conn: sqlite3.Connection, rid: str, artifacts_dir: Path | None = None,
 ) -> tuple[int, Best | None, list[Best], list[Attempt]]:
     """(first round to run, best so far, every scored candidate best first, the editor's
     history), from the rounds already in the database. A fresh request starts at round 1
@@ -513,7 +544,8 @@ def _resume_state(
     ]
     ranked = [
         Best(c["id"], c["reward_src"], c["score"], c["critique"] or "", c["metrics"] or {},
-             (c.get("check_result") or {}).get("pass", True))
+             (c.get("check_result") or {}).get("pass", True), c.get("check_result"),
+             sim_progress.candidate_dir(artifacts_dir, rid, r["n"], c["idx"]) if artifacts_dir else None)
         for r in rounds for c in r["candidates"] if c["status"] == "scored"
     ]
     ranked.sort(key=lambda b: b.rank(), reverse=True)  # stable: on a tie the earlier candidate stays ahead
@@ -718,8 +750,12 @@ def _revise(
     k: int,
     history: Sequence[Attempt] = (),
     on_idea: Any = None,
+    rivals: Sequence[Best] = (),
 ) -> list[Draft]:
     """Revise each parent into its share of the k drafts, all editor calls at once.
+
+    Editors that take them also get how the parent's run trained (its per-term curve) and the
+    best other reward in rivals, so a revision can borrow from the runner-up.
 
     Revising the top two, not just the best, keeps a runner-up with a different
     idea alive: one lucky critic score shouldn't decide the whole search.
@@ -738,6 +774,11 @@ def _revise(
         more = dict(extra)
         if streams:
             more["on_idea"] = lambda i, idea: on_idea(offsets[j] + i, idea)
+        if _accepts(editor.revise, "trends"):
+            more["trends"] = sim_progress.term_trends(parent.out_dir)
+        other = next((b for b in rivals if b.source != parent.source), None)
+        if other is not None and _accepts(editor.revise, "rival"):
+            more["rival"] = Rival(other.score, other.source, other.critique)
         drafts = editor.revise(text, env_doc, parent.source, parent.critique, parent.metrics, n, **more)
         return [replace(_as_draft(d), parent=parent.source) for d in drafts]
 
@@ -828,17 +869,18 @@ def label(cand: dict[str, Any]) -> str:
     return name if (cand.get("turn") or 1) == 1 else f"Turn {cand['turn']} · {name}"
 
 
-def _rank(cand: dict[str, Any]) -> tuple[bool, float, int, int, int, int]:
-    """How a follow-up picks its target: a run that passes the check, then the higher score.
+def _rank(cand: dict[str, Any]) -> tuple[Any, ...]:
+    """How a follow-up picks its target: ranking.key's order, with two tie-breaks of its own.
 
-    Scores tie a lot (the critic caps a run that fails the task's criterion at 4), so on a tie the
-    run that meets more of the check wins, then the latest: it carries the last turn's fixes and
-    has a saved policy to train on from. Taking the earliest made every "keep going" revise the
-    same turn-1 run again, from scratch, and drop what the turn before it had gained.
+    Runs that fail the task are all capped at 4 by the critic, so among them the one that meets
+    more of the check wins, then the one closest to passing (the margins), and on a full tie the
+    latest: it carries the last turn's fixes and has a saved policy to train on from. Taking the
+    earliest made every "keep going" revise the same turn-1 run again, from scratch.
     """
     check = cand.get("check_result") or {}
     met = sum(1 for clause in check.get("clauses") or () if clause.get("pass"))
-    return (check.get("pass", True), cand["score"], met, cand.get("turn") or 1, cand["round_n"], cand["idx"])
+    passed, band, worst, mean, score = ranking.key(check.get("pass", True), cand["score"], check)
+    return (passed, band, met, worst, mean, score, cand.get("turn") or 1, cand["round_n"], cand["idx"])
 
 
 def prepare_turn(
@@ -906,12 +948,14 @@ def prepare_turn(
     critique = target["critique"] or ""
     if coach:
         critique += "\n\nThe live training coach's notes on this run:\n" + "\n".join(f"- {c}" for c in coach)
+    critique += _coach_section(db.coach_fixes(conn, target["request_id"], target["round_n"], target["idx"]))
     critique += (
         "\n\nThe user asked to keep going: fix what the critic saw and keep what already works." if keep_going
         else f"\n\nThe user watched this run and asks: “{note}”. Do what they ask first, and keep what already works."
     )
     parent = Best(target["id"], target["reward_src"], target["score"], critique, target["metrics"] or {},
-                  (target.get("check_result") or {}).get("pass", True))
+                  (target.get("check_result") or {}).get("pass", True), target.get("check_result"),
+                  sim_progress.candidate_dir(settings.artifacts_dir, target["request_id"], target["round_n"], target["idx"]))
     # Every turn's attempts so far, oldest first, so the editor doesn't retry what an earlier turn tried.
     history = [
         Attempt(c["round_n"], c["idx"], c["score"], c["critique"] or "", c.get("turn") or 1)

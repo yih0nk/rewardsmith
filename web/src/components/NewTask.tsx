@@ -1,6 +1,9 @@
 import { ReactNode } from "react";
 import QrPanel from "./QrPanel";
 
+// A phone can't open a board served from this machine's loopback address, so no QR code there.
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
 // The empty conversation a new task starts from: what the board does, what it has
 // already trained, then the composer.
 export default function NewTask({
@@ -37,9 +40,11 @@ export default function NewTask({
               </p>
             )}
           </div>
-          <div className="intro-qr">
-            <QrPanel />
-          </div>
+          {!LOOPBACK.has(location.hostname) && (
+            <div className="intro-qr">
+              <QrPanel />
+            </div>
+          )}
         </div>
       </article>
       {/* Outside the intro, so a phone can put it under the composer (responsive.css). */}

@@ -36,7 +36,8 @@ export interface CheckResult {
   pass: boolean;
   verified?: boolean;
   error?: string;
-  clauses: { metric: string; op: string; value: number; actual: number | null; pass: boolean }[];
+  // margin: how far the clause is cleared (+) or missed (-), as a fraction of its threshold.
+  clauses: { metric: string; op: string; value: number; actual: number | null; pass: boolean; margin?: number | null }[];
 }
 
 export interface Candidate {
@@ -111,6 +112,8 @@ export interface RequestSummary {
   // older servers leave it out (the Go1). body_reason: why Claude picked it, one line.
   body?: string | null;
   body_reason?: string | null;
+  // Set on a bundled sample run (rewardsmith/samples.py): where it was really trained.
+  recorded?: string | null;
 }
 
 // A robot the server can train (sim/bodies on the worker): only registered ones are listed.
