@@ -36,7 +36,8 @@ export interface CheckResult {
   pass: boolean;
   verified?: boolean;
   error?: string;
-  clauses: { metric: string; op: string; value: number; actual: number | null; pass: boolean }[];
+  // margin: how far the clause is cleared (+) or missed (-), as a fraction of its threshold.
+  clauses: { metric: string; op: string; value: number; actual: number | null; pass: boolean; margin?: number | null }[];
 }
 
 export interface Candidate {
