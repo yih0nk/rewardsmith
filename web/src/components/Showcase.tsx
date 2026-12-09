@@ -75,7 +75,7 @@ export default function Showcase({
   return (
     <section className="showcase" aria-labelledby="showcase-title">
       <h2 id="showcase-title" className="showcase-title">
-        Trained here, from one sentence each
+        Trained on a GPU, from one sentence each
       </h2>
       <ul className="showcase-grid">
         {shown.map((p) => {

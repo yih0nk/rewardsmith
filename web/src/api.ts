@@ -111,6 +111,8 @@ export interface RequestSummary {
   // older servers leave it out (the Go1). body_reason: why Claude picked it, one line.
   body?: string | null;
   body_reason?: string | null;
+  // Set on a bundled sample run (rewardsmith/samples.py): where it was really trained.
+  recorded?: string | null;
 }
 
 // A robot the server can train (sim/bodies on the worker): only registered ones are listed.
