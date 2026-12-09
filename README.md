@@ -309,9 +309,9 @@ python scripts/benchmark.py report --wait --gpu-dollars-per-hour 0.69
 
 Each behavior gets a fixed success check from `rewardsmith/bench/suite.py`, stored
 with the request so the checker can't change it. Success means the check passed,
-not the critic's score. `limp` and `pronk` need foot-contact metrics the rollout
-doesn't report yet, so they are skipped and listed as unmeasured. Three other checks
-use stand-in measurements (spin drift, `run_fast` fall rate, `hind_stand` pitch);
+not the critic's score. `limp` needs one foot's contact on its own, which the rollout
+doesn't report yet, so it is skipped and listed as unmeasured. Three other checks
+use stand-in measurements (spin drift, `run_fast` fall rate, `pronk` airtime);
 the report says how. Results are written next to the manifest in
 `<REWARDSMITH_HOME>/benchmark/`.
 

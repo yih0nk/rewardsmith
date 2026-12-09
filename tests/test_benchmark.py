@@ -58,7 +58,7 @@ def test_every_measurable_spec_is_valid():
     for case in CASES:
         if case.spec is not None:
             assert checker.validate([dict(c) for c in case.spec])
-    assert [c.slug for c in CASES if c.spec is None] == ["limp", "pronk"]
+    assert [c.slug for c in CASES if c.spec is None] == ["limp"]
 
 
 def test_queued_requests_keep_their_fixed_check(tmp_path):
@@ -97,7 +97,7 @@ def test_report_numbers_from_a_fake_benchmark(tmp_path):
     assert summary["median_rounds_to_success"] == 2
     assert summary["median_gpu_minutes_per_success"] == pytest.approx(12)
     assert summary["median_gpu_dollars_per_success"] == pytest.approx(0.12)
-    assert summary["unmeasured"] == ["limp", "pronk"]
+    assert summary["unmeasured"] == ["limp"]
     assert summary["critic_judged"] == 18  # every candidate was scored and checked
     ref = summary["reference"]
     assert ref["hand_written_forward_velocity"] == 0.6
@@ -106,7 +106,7 @@ def test_report_numbers_from_a_fake_benchmark(tmp_path):
 
     text = report.markdown(summary, outcomes)
     assert "0% after round 1, 50% by round 3" in text
-    assert "Not run, no metric can check them yet: limp, pronk." in text
+    assert "Not run, no metric can check them yet: limp." in text
     assert "| walk_left | done | 3 | - |" in text
 
 

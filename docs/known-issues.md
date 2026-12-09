@@ -89,8 +89,7 @@ fix adds a height-while-front-feet-are-off metric to `sim/pose.py` and requires 
 
 ## 5. Smaller things
 
-- The benchmark's `limp` and `pronk` behaviors have no foot-contact metrics and are
-  skipped; `hind_stand` uses a stand-in pitch check.
+- The benchmark's `limp` behavior needs a per-foot contact metric and is skipped.
 - `spin_in_place` is unstable across identical training runs (see the regression suite
   notes in the README), so it only warns.
 - Fake mode synthesizes metrics from a hash of the reward's source. It exercises the

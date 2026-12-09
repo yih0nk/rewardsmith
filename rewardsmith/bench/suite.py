@@ -1,12 +1,12 @@
 """The benchmark cases: each team-plan behavior with a fixed success check.
 
 Each check is a success spec (see agents/checker.py) written here, before any run, from
-the metrics the rollout reports today: forward, lateral and yaw velocity (and their
-absolute values), base_height, upright and fell. The team plan's original checks in
-bench/behaviors.py also need foot contacts, pitch and drift, which the rollout doesn't
-measure yet. Where a check below stands in for one of those, `proxy` says how. Two
-behaviors can't be checked at all until those metrics exist; they have no spec, and the
-report lists them as unmeasured instead of failed.
+the metrics the rollout reports: forward, lateral and yaw velocity (and their absolute
+values), base_height, upright, fell, and the pose metrics (feet off the floor, how long
+they are held off, pitch and roll; sim/pose.py). Where a check stands in for the team
+plan's original measurement, `proxy` says how. One behavior still can't be checked: `limp`
+needs one foot's contact on its own, which no metric reports yet. It has no spec, and the
+report lists it as unmeasured instead of failed.
 
 Thresholds are the team plan's first guesses; tune them against the stock robot.
 """
@@ -64,14 +64,21 @@ CASES: tuple[Case, ...] = (
         "walk forward while crouching low",
         _spec(_c("base_height", "<", round(0.7 * STANDING_HEIGHT, 3)), _c("forward_velocity", ">", 0.2)),
     ),
-    Case("limp", "walk forward without using the front right leg", None, proxy="needs foot contact metrics"),
-    Case("pronk", "hop with all four feet leaving the ground together", None, proxy="needs foot contact metrics"),
+    Case("limp", "walk forward without using the front right leg", None, proxy="needs a per-foot contact metric"),
+    Case(
+        "pronk",
+        "hop with all four feet leaving the ground together",
+        _spec(_c("front_feet_off", ">=", 0.25), _c("rear_feet_off", ">=", 0.25), _c("feet_off_mean", ">=", 1.5),
+              _c("upright", ">=", 0.8)),
+        proxy="both front and both rear feet off the floor a quarter of the time each stands in for "
+        "all four off together over 20% of the time",
+    ),
     Case(
         "hind_stand",
         "stand up on the hind legs",
-        _spec(_c("upright", "<", 0.5)),
-        proxy="mean upright under 0.5 (body pitched past about 60 degrees on average) "
-        "stands in for pitch past 60 degrees held for 2 s",
+        # The height rules out sitting on the rump with the front legs up, which has the same pitch.
+        _spec(_c("front_feet_off", ">=", 0.6), _c("pitch_deg", ">=", 45.0), _c("base_height", ">=", 0.3),
+              _c("front_off_held_s", ">=", 2.0)),
     ),
     # Compared against examples/rewards/walk_forward.py, the team's hand-written reward,
     # whose regression baseline is in regression/baseline.json.

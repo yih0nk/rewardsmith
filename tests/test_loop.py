@@ -5,7 +5,6 @@ from pathlib import Path
 
 from rewardsmith import config, db
 from rewardsmith.agents.fake import FakeCritic, FakeEditor, FakeWriter
-from rewardsmith.bench.behaviors import BEHAVIORS
 from rewardsmith.orchestrator import run_request
 from rewardsmith.sim.fake import FakeSimulator
 
@@ -83,13 +82,6 @@ def test_gate_failure_is_recorded(tmp_path):
     # numbered from 1, like the board; any(): gates run concurrently
     assert any("Candidate 1, attempt 1 failed: SyntaxError" in e for e in gate_events)
     assert not any(e.startswith("Candidate 0,") for e in gate_events)
-
-
-def test_behavior_checks():
-    walk_back = next(b for b in BEHAVIORS if b.slug == "walk_backwards")
-    assert walk_back.passes({"forward_velocity": -0.5})
-    assert not walk_back.passes({"forward_velocity": 0.2})
-    assert not walk_back.passes({})
 
 
 def test_fake_metrics_include_reward_terms(tmp_path):
