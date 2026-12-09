@@ -68,15 +68,13 @@ limits and that the new check passes.
 **Still unproven.** That a trained policy asked to "walk to the box and stop" now passes.
 One Effort run of that prompt on a GPU would show it.
 
-## 3. Reaching is always read as pushing when the scene has a goal zone
+## 3. Reaching was always read as pushing when the scene had a goal zone (fixed)
 
-`agents/checker.py` (`validate_for_scene`) turns every "reach" intent into "push" when
-the scene has a goal zone, so "make the robot move a ball to its destination" gets a
-push check. The same rule misreads "walk up to the ball" in a ball-and-goal scene: a
-`reach:ball` check is rejected, and the worker falls back to the scene's default push
-check. The fake checker takes the same detour. The fix is to convert only when the
-request's object is the movable target; it needs test cases in
-`tests/test_scene_checker.py` and one real Claude call to confirm the specs it writes.
+`agents/checker.py` (`validate_for_scene`) turned every "reach" intent into "push" when
+the scene had a goal zone, so "walk up to the ball" in a ball-and-goal scene had its
+`reach:ball` check rejected. It now converts only when the request moves the target
+itself ("move the ball to its destination", "get it into the zone"); see `moves_target`
+and `tests/test_scene_checker.py`. Not yet confirmed with a real checker call.
 
 ## 4. Hind-leg stands were judged without a height while reared up (fixed, untested on a GPU)
 

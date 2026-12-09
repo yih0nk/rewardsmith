@@ -304,6 +304,20 @@ def _kinds(metric: str, scene: SceneSpec) -> set[str]:
 EPISODE_FALLS = frozenset({"scene_fell", "target_fell"})
 
 
+_MOVE_VERBS = r"(?:move|bring|take|get|put|roll|carry|deliver|send|guide|drive|hit|knock)s?"
+
+
+def moves_target(request: str, scene: SceneSpec) -> bool:
+    """True when the request has the robot move the scene's target object somewhere ("move the
+    ball to its destination", "get it into the zone"), not go to it ("walk up to the ball")."""
+    target = scene.target_object
+    if target is None or not target.movable:
+        return False
+    names = "|".join(sorted({re.escape(target.name.replace("_", " ")), re.escape(target.kind), "it", "them"}))
+    return bool(re.search(
+        rf"\b{_MOVE_VERBS}\s+(?:(?:the|a|an|that|this|its)\s+)?(?:\w+\s+)?(?:{names})\b", request, re.I))
+
+
 def default_scene_check(scene: SceneSpec | None) -> list[dict[str, Any]] | None:
     """The check a scene's layout implies, for when Claude's can't be validated: deliver the
     target to its goal zone, or reach a fixed target, without falling. None for other scenes."""
@@ -331,9 +345,10 @@ def validate_for_scene(clauses: Any, request: str, scene: SceneSpec | None) -> l
         raise SpecError("target metrics require a fixed scene target; use named outcomes for movable objects")
     actions = required_actions(request)
     goal = scene.goal_object
-    if goal is not None and goal.kind == "zone" and "reach" in actions:
-        # "move the ball to the destination" reads as reaching, but the scene says the ball must
-        # get to its goal zone: that's a push, and target_reached can't measure a movable target.
+    if goal is not None and goal.kind == "zone" and "reach" in actions and moves_target(request, scene):
+        # "move the ball to the destination" reads as reaching, but it is the ball that must get
+        # to its goal zone: that's a push, and target_reached can't measure a movable target.
+        # "walk up to the ball" in the same scene stays a reach.
         actions = (actions - {"reach"}) | {"push"}
     ordered = bool(re.search(r"\b(?:then|after|before)\b", request, re.I))
     if not ordered and actions <= {"forward", "backward", "spin"}:

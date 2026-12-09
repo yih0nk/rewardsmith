@@ -388,3 +388,21 @@ def test_a_rejected_scene_check_falls_back_to_the_scene_default(tmp_path):
     assert detail["success_spec"] == checker.default_scene_check(BALL_TO_GOAL)
     assert detail["success_check_error"] is None
     assert any("using the scene's default" in e["message"] for e in detail["events"])
+
+
+@pytest.mark.parametrize("text,moves", [
+    ("make robot move ball to a target destination", True), ("move the red ball to its destination", True),
+    ("get it into the zone", True), ("bring the ball to the goal", True),
+    ("walk up to the ball", False), ("go to the ball and stop", False), ("approach the ball", False),
+])
+def test_only_moving_the_target_itself_turns_a_reach_into_a_push(text, moves):
+    assert checker.moves_target(text, BALL_TO_GOAL) is moves
+
+
+def test_walking_up_to_a_movable_target_keeps_its_reach_check():
+    reach = [{"metric": "reach:ball", "op": ">=", "value": 0.8}, {"metric": "scene_fell", "op": "<=", "value": 0.1}]
+    assert checker.validate_for_scene(reach, "walk up to the ball", BALL_TO_GOAL) == [
+        {**c, "value": float(c["value"])} for c in reach]
+    push = [{"metric": "push:ball:goal", "op": ">=", "value": 0.8}, {"metric": "scene_fell", "op": "<=", "value": 0.1}]
+    with pytest.raises(checker.SpecError, match="covering reach"):
+        checker.validate_for_scene(push, "walk up to the ball", BALL_TO_GOAL)
