@@ -124,6 +124,9 @@ POSE_METRICS: dict[str, tuple[str, float, float]] = {
     "feet_off_mean": ("mean number of feet off the floor, 0 to 4 (about 2 in a trot, 0 standing)", 0.0, 4.0),
     "front_off_held_s": ("longest unbroken stretch with both front feet off the floor, s", 0.0, 20.0),
     "rear_off_held_s": ("longest unbroken stretch with both rear feet off the floor, s", 0.0, 20.0),
+    "front_off_height": ("mean base height while both front feet are off the floor, m; 0 if they never are. "
+                         "A real hind-leg stand is 0.35 or more; sitting on the rump with the front legs up is about 0.2",
+                         0.0, 1.0),
     "pitch_deg": ("mean body pitch, degrees; positive = nose up (about 60 to 90 standing on the hind legs)",
                   -90.0, 90.0),
     "abs_roll_deg": ("mean absolute body roll, degrees (0 level, 90 on its side)", 0.0, 180.0),

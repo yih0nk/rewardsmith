@@ -78,14 +78,15 @@ check. The fake checker takes the same detour. The fix is to convert only when t
 request's object is the movable target; it needs test cases in
 `tests/test_scene_checker.py` and one real Claude call to confirm the specs it writes.
 
-## 4. Hind-leg stands are judged without a height requirement
+## 4. Hind-leg stands were judged without a height while reared up (fixed, untested on a GPU)
 
-The checker's prompt suggests `base_height >= 0.3` for "stand on your hind legs", but
-nothing enforces it, and `base_height` is averaged over the whole rollout, not measured
-while the front feet are up. A robot sitting on its rump (0.21 m) with its front feet
-raised can satisfy the pose clauses. No policy held a real hind-leg stand at the
-hackathon; the demo's recorded "stand on your hind legs" run is that failure. A proper
-fix adds a height-while-front-feet-are-off metric to `sim/pose.py` and requires it.
+`base_height` is averaged over the whole rollout, so a robot sitting on its rump (0.21 m)
+with its front feet raised could satisfy the pose clauses. `sim/pose.py` now reports
+`front_off_height`, the base height only while both front feet are up, and the checker's
+prompt, the critic's notes, the fake checker and the benchmark's `hind_stand` case use it
+(0.3 m or more). The checker is asked for the clause but not forced to write it. No policy
+held a real hind-leg stand at the hackathon; the demo's recorded run is that failure, and
+the reward floor in section 5 is the likelier cause.
 
 ## 5. The reward floor lets "progress" terms be farmed (switch added, needs a GPU run)
 

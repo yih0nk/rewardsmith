@@ -76,8 +76,8 @@ CASES: tuple[Case, ...] = (
     Case(
         "hind_stand",
         "stand up on the hind legs",
-        # The height rules out sitting on the rump with the front legs up, which has the same pitch.
-        _spec(_c("front_feet_off", ">=", 0.6), _c("pitch_deg", ">=", 45.0), _c("base_height", ">=", 0.3),
+        # The height while reared up rules out sitting on the rump, which has the same pitch.
+        _spec(_c("front_feet_off", ">=", 0.6), _c("pitch_deg", ">=", 45.0), _c("front_off_height", ">=", 0.3),
               _c("front_off_held_s", ">=", 2.0)),
     ),
     # Compared against examples/rewards/walk_forward.py, the team's hand-written reward,

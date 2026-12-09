@@ -198,7 +198,8 @@ class FakeChecker:
         text = request.lower()
         if "pose" in core_intents(request):  # a stand on the hind legs, by default
             core = [{"metric": "front_feet_off", "op": ">=", "value": 0.6},
-                    {"metric": "pitch_deg", "op": ">=", "value": 45.0}]
+                    {"metric": "pitch_deg", "op": ">=", "value": 45.0},
+                    {"metric": "front_off_height", "op": ">=", "value": 0.3}]
         elif "backward" in text:
             core = [{"metric": "forward_velocity", "op": "<", "value": -0.3}]
         elif "spin" in text or "turn" in text:

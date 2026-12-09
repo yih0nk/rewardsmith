@@ -51,6 +51,8 @@ def metrics(env: Go1Env, qpos: np.ndarray) -> dict[str, float]:
         "rear_feet_off": float(rear.mean()),
         "feet_off_mean": float(off.sum(axis=1).mean()),
         "front_off_held_s": _longest(front) * env.dt,
+        # Height only while reared up: the rollout's mean hides a rump-sit behind the standing steps.
+        "front_off_height": float(qpos[front, 2].mean()) if front.any() else 0.0,
         "rear_off_held_s": _longest(rear) * env.dt,
         "pitch_deg": float(np.degrees(pitch).mean()),
         "abs_roll_deg": float(np.degrees(np.abs(roll)).mean()),
