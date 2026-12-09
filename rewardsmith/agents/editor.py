@@ -16,7 +16,7 @@ from typing import Any, Sequence
 import anthropic
 from pydantic import BaseModel
 
-from .base import Attempt, Draft
+from .base import Attempt, Draft, Rival
 from .claude import ask_json
 from .references import reference
 from .stream import IdeaStream, OnIdea
@@ -47,6 +47,30 @@ def format_history(history: Sequence[Attempt]) -> str:
     return "\n".join(lines)
 
 
+def trend_section(trends: str) -> str:
+    """The prompt section on how the run trained, or "" without a curve."""
+    if not trends:
+        return ""
+    return (
+        "How that run trained, eval by eval. Read it before the critique: a term that is large from "
+        "the first evals while the behavior numbers stay flat is being farmed; a task term that "
+        "never grows is too weak or unreachable; a behavior that improves and then falls back "
+        f"points at the term that grew as it fell.\n{trends}\n\n"
+    )
+
+
+def rival_section(rival: Rival | None) -> str:
+    """The prompt section with the search's next-best reward, or "" without one."""
+    if rival is None:
+        return ""
+    critique = rival.critique if len(rival.critique) <= MAX_CRITIQUE else rival.critique[:MAX_CRITIQUE] + "..."
+    return (
+        f"Another reward from this search, scored {rival.score:.1f}. Take what it does better than the "
+        f"reward above; don't copy what the critic faulted:\n```python\n{rival.source}\n```\n"
+        f"What the critic said about it: {critique}\n\n"
+    )
+
+
 class ClaudeEditor:
     def __init__(self, client: anthropic.Anthropic, model: str, effort: str = "high", body: str | None = None):
         self.client, self.model, self.effort = client, model, effort
@@ -62,8 +86,11 @@ class ClaudeEditor:
         k: int,
         history: Sequence[Attempt] = (),
         on_idea: OnIdea | None = None,
+        trends: str = "",
+        rival: Rival | None = None,
     ) -> list[Draft]:
-        """on_idea(i, idea) is called as each revision's idea streams in."""
+        """on_idea(i, idea) is called as each revision's idea streams in. trends is how the
+        run's terms moved over training; rival is the next-best reward of the search."""
         earlier = (
             f"Earlier attempts and what the critic said (don't repeat what failed):\n{format_history(history)}\n\n"
             if history
@@ -75,7 +102,9 @@ class ClaudeEditor:
             f"{reference(request, env_doc)}"
             f"Best reward so far:\n```python\n{best_source}\n```\n\n"
             f"Metrics from its rollout:\n{json.dumps(metrics, indent=2)}\n\n"
+            f"{trend_section(trends)}"
             f"Critic's notes after watching the video:\n{critique}\n\n"
+            f"{rival_section(rival)}"
             f"{earlier}"
             f"Write {k} revised reward modules that fix what the critic saw. If the critique names the "
             "phase where the task fails, change the terms for that phase first. "

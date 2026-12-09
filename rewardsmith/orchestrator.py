@@ -41,7 +41,7 @@ from typing import Any, Iterator, Sequence
 
 from . import config, db, modes, ranking
 from .agents import checker as check_spec
-from .agents.base import Attempt, Checker, Coach, Critic, Draft, Editor, Ranker, Scener, Writer
+from .agents.base import Attempt, Checker, Coach, Critic, Draft, Editor, Ranker, Rival, Scener, Writer
 from .agents.editor import unified_diff
 from .agents.router import cards as body_cards
 from .coaching import ACTED, ADVISORY, LAST_RUNNER, QUOTA, TOO_EARLY, Call, LiveCoach
@@ -68,6 +68,7 @@ class Best:
     metrics: dict[str, Any]
     passed: bool = True  # the success check held (True when there is no check)
     check: dict[str, Any] | None = None  # checker.evaluate's result, for the margins
+    out_dir: Path | None = None  # where it trained: its progress.json has the per-term curve
 
     def rank(self) -> ranking.Key:
         """Passing the check first, then the critic's band, then the check margins (ranking.py)."""
@@ -130,7 +131,7 @@ def run_request(
     k = halving[0] if halving else settings.candidates_per_round
     # A resumed run picks up after its last finished round, with the same scene and check.
     # ranked: every scored candidate, best first; history: the same, in the order they were scored.
-    start, best, ranked, history = _resume_state(conn, rid)
+    start, best, ranked, history = _resume_state(conn, rid, settings.artifacts_dir)
     if follow_up is not None and not history:  # later rounds of a follow-up still see the earlier turns
         history = list(follow_up.history)
     warm_up = getattr(sim, "warm_up", None)
@@ -196,7 +197,8 @@ def run_request(
                         ideas = {"on_idea": on_rest} if _accepts(writer.write, "on_idea") else {}
                         drafts += [_as_draft(d) for d in writer.write(text, env_doc, rest, **ideas)]
                     elif rest:
-                        drafts += _revise(editor, text, env_doc, ranked[: settings.carry_top], rest, history, on_rest)
+                        drafts += _revise(editor, text, env_doc, ranked[: settings.carry_top], rest, history, on_rest,
+                                          rivals=ranked)
             except Exception as exc:
                 if best is None:  # nothing to show yet: let the worker fail the request
                     raise
@@ -235,6 +237,7 @@ def run_request(
             for cid, _, _ in ready:  # so the board can tell "waiting" from "training"
                 db.set_candidate(conn, cid, status="training")
             parents = {cid: d.parent for d, cid in zip(drafts, cids)}
+            out_dirs = {cid: out_dir for cid, _, out_dir in ready}
             jobs: list[tuple[Any, ...]] = [
                 (src, out_dir, *(_start_from(trained_dirs, parents[cid], best, settings.continue_steps)
                                  if settings.continue_rounds else ()))
@@ -282,7 +285,7 @@ def run_request(
                 if isinstance(review, Exception):  # _Judge already marked it failed
                     continue
                 scored = Best(cid, src, review.score, review.critique, result.metrics,
-                              check["pass"] if check else True, check)
+                              check["pass"] if check else True, check, out_dirs.get(cid))
                 ranked.append(scored)
                 history.append(Attempt(n, cids.index(cid), review.score, review.critique, req.get("turn") or 1))
                 if round_best is None or scored.rank() > round_best.rank():
@@ -514,7 +517,7 @@ def _offset(on_idea: Any, by: int) -> Any:
 
 
 def _resume_state(
-    conn: sqlite3.Connection, rid: str
+    conn: sqlite3.Connection, rid: str, artifacts_dir: Path | None = None,
 ) -> tuple[int, Best | None, list[Best], list[Attempt]]:
     """(first round to run, best so far, every scored candidate best first, the editor's
     history), from the rounds already in the database. A fresh request starts at round 1
@@ -527,7 +530,8 @@ def _resume_state(
     ]
     ranked = [
         Best(c["id"], c["reward_src"], c["score"], c["critique"] or "", c["metrics"] or {},
-             (c.get("check_result") or {}).get("pass", True), c.get("check_result"))
+             (c.get("check_result") or {}).get("pass", True), c.get("check_result"),
+             sim_progress.candidate_dir(artifacts_dir, rid, r["n"], c["idx"]) if artifacts_dir else None)
         for r in rounds for c in r["candidates"] if c["status"] == "scored"
     ]
     ranked.sort(key=lambda b: b.rank(), reverse=True)  # stable: on a tie the earlier candidate stays ahead
@@ -732,8 +736,12 @@ def _revise(
     k: int,
     history: Sequence[Attempt] = (),
     on_idea: Any = None,
+    rivals: Sequence[Best] = (),
 ) -> list[Draft]:
     """Revise each parent into its share of the k drafts, all editor calls at once.
+
+    Editors that take them also get how the parent's run trained (its per-term curve) and the
+    best other reward in rivals, so a revision can borrow from the runner-up.
 
     Revising the top two, not just the best, keeps a runner-up with a different
     idea alive: one lucky critic score shouldn't decide the whole search.
@@ -752,6 +760,11 @@ def _revise(
         more = dict(extra)
         if streams:
             more["on_idea"] = lambda i, idea: on_idea(offsets[j] + i, idea)
+        if _accepts(editor.revise, "trends"):
+            more["trends"] = sim_progress.term_trends(parent.out_dir)
+        other = next((b for b in rivals if b.source != parent.source), None)
+        if other is not None and _accepts(editor.revise, "rival"):
+            more["rival"] = Rival(other.score, other.source, other.critique)
         drafts = editor.revise(text, env_doc, parent.source, parent.critique, parent.metrics, n, **more)
         return [replace(_as_draft(d), parent=parent.source) for d in drafts]
 
@@ -926,7 +939,8 @@ def prepare_turn(
         else f"\n\nThe user watched this run and asks: “{note}”. Do what they ask first, and keep what already works."
     )
     parent = Best(target["id"], target["reward_src"], target["score"], critique, target["metrics"] or {},
-                  (target.get("check_result") or {}).get("pass", True), target.get("check_result"))
+                  (target.get("check_result") or {}).get("pass", True), target.get("check_result"),
+                  sim_progress.candidate_dir(settings.artifacts_dir, target["request_id"], target["round_n"], target["idx"]))
     # Every turn's attempts so far, oldest first, so the editor doesn't retry what an earlier turn tried.
     history = [
         Attempt(c["round_n"], c["idx"], c["score"], c["critique"] or "", c.get("turn") or 1)
