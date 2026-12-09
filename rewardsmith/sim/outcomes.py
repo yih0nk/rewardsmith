@@ -19,7 +19,7 @@ class Event:
 
 def catalog(scene: SceneSpec = EMPTY) -> dict[str, Event]:
     events = {
-        "stand_still": Event("upright, speed <= 0.1 m/s and turning <= 0.2 rad/s for 1 second", 1.0),
+        "stand_still": Event("upright, net speed <= 0.1 m/s and net turning <= 0.2 rad/s for 1 second", 1.0),
         "move": Event("displacement of at least 0.5 m from the start"),
         "forward": Event("at least 0.5 m displacement along the initial forward heading"),
         "backward": Event("at least 0.5 m displacement against the initial forward heading"),
@@ -137,8 +137,31 @@ def _on_box(frame, obj: SceneObject):
             and frame["base"][2] >= top + 0.1 and supported >= 2)
 
 
-def _still(frame):
-    return frame["up"] >= 0.7 and frame["speed"] <= 0.1 and abs(frame["yaw_rate"]) <= 0.2
+STILL_WINDOW_S = 0.5
+
+
+def _still(start, frames, dt):
+    """Per frame: upright, and over the last 0.5 s the base moved <= 0.1 m/s and turned <= 0.2 rad/s net.
+
+    Net motion over a window, not each step's speed: the rollout samples the policy's
+    actions, and that noise alone makes single steps read 0.18 m/s and 0.86 rad/s on
+    a robot that is standing in place, so a per-step limit could never hold for 1 s.
+    """
+    span = max(1, round(STILL_WINDOW_S / dt))
+    path = [start, *frames]
+    turned = [0.0]
+    for frame in frames:
+        turned.append(turned[-1] + frame["yaw_rate"] * dt)
+    values = []
+    for i in range(1, len(path)):
+        j = max(0, i - span)
+        limit = (i - j) * dt
+        values.append(
+            all(f["up"] >= 0.7 for f in path[j + 1:i + 1])
+            and math.dist(path[i]["base"][:2], path[j]["base"][:2]) <= 0.1 * limit + 1e-9
+            and abs(turned[i] - turned[j]) <= 0.2 * limit + 1e-9
+        )
+    return values
 
 
 def _finite(value):
@@ -153,7 +176,7 @@ def _signals(name, scene, start, frames, dt):
     objects = {obj.name: obj for obj in scene.objects}
     kind, *args = name.split("@")[0].split(":")
     if kind == "stand_still":
-        return [_still(frame) for frame in frames]
+        return _still(start, frames, dt)
     if kind == "move":
         return [_distance(frame["base"], start["base"]) >= 0.5 for frame in frames]
     if kind in ("forward", "backward"):
@@ -170,7 +193,8 @@ def _signals(name, scene, start, frames, dt):
     if kind == "reach":
         return [_distance(frame["base"], frame["objects"][obj.name]["pos"]) <= obj.reach_radius for frame in frames]
     if kind in ("climb", "stand_on"):
-        return [_on_box(frame, obj) and (kind == "climb" or _still(frame)) for frame in frames]
+        still = _still(start, frames, dt) if kind == "stand_on" else [True] * len(frames)
+        return [_on_box(frame, obj) and ok for frame, ok in zip(frames, still)]
     if kind == "avoid":
         previous = start
         safe = True

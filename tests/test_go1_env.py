@@ -192,3 +192,29 @@ def test_behavior_metrics_track_the_scene_task():
     env = go1.make_env(PUSH_TO_ZONE, scene=PUSH_SCENE, behavior_metrics=True)
     state = jax.jit(env.reset)(jax.random.PRNGKey(0))
     assert {"behavior/target_dist", "behavior/target_to_goal_dist"} <= set(state.metrics)
+
+
+def test_a_robot_standing_under_sampled_action_noise_counts_as_standing_still(env):
+    """Zero-mean action noise (what a sampled rollout adds) jitters the base; that is still standing still."""
+    import numpy as np
+
+    from rewardsmith.sim import outcomes, scene_eval
+    from rewardsmith.sim.scene import EMPTY
+
+    observe = scene_eval.observer(env)
+
+    def rollout(key):
+        def step(state, k):
+            state = env.step(state, 0.1 * jax.random.normal(k, (env.action_size,)))
+            o = observe(state)
+            return state, {name: o[name] for name in ("base", "up", "speed", "yaw_rate", "done")}
+
+        return jax.lax.scan(step, env.reset(key), jax.random.split(key, 250))[1]
+
+    samples = jax.jit(rollout)(jax.random.PRNGKey(0))
+    rows = [{name: np.asarray(v)[t].tolist() for name, v in samples.items()} for t in range(250)]
+    start, frames = rows[49], rows[50:]  # after the reset drop settles
+    # Single steps break the old per-step limits, which is why the check could never pass.
+    assert max(f["speed"] for f in frames) > 0.1 and max(abs(f["yaw_rate"]) for f in frames) > 0.2
+    rates, _ = outcomes.evaluate(EMPTY, [{"start": start, "frames": frames}], env.dt, ["stand_still"])
+    assert rates["stand_still"] == 1.0
