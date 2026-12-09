@@ -205,6 +205,10 @@ class FakeChecker:
         elif "spin" in text or "turn" in text:
             core = [{"metric": "abs_yaw_rate", "op": ">", "value": 1.0},
                     {"metric": "abs_forward_velocity", "op": "<", "value": 0.3}]
+        elif "sideways" in text or "strafe" in text:  # to the robot's left unless it says right
+            core = [{"metric": "lateral_velocity", "op": "<", "value": -0.3} if "right" in text
+                    else {"metric": "lateral_velocity", "op": ">", "value": 0.3},
+                    {"metric": "abs_forward_velocity", "op": "<", "value": 0.3}]
         elif "walk" in text or "run" in text or "forward" in text:
             core = [{"metric": "forward_velocity", "op": ">", "value": 0.3}]
         else:

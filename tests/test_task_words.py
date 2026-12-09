@@ -56,3 +56,11 @@ def test_pose_words_still_do(text):
 def test_next_to_is_a_place_not_a_second_step():
     assert budget.plan("stand next to the wall", EMPTY).kind == "simple"
     assert budget.plan("walk forward, next turn around", EMPTY).kind == "complex"
+
+
+def test_the_fake_checker_measures_sideways_walking_sideways():
+    from rewardsmith.agents.fake import FakeChecker
+
+    left = FakeChecker().write_spec("walk sideways to the left")
+    assert {"metric": "lateral_velocity", "op": ">", "value": 0.3} in left
+    assert {"metric": "lateral_velocity", "op": "<", "value": -0.3} in FakeChecker().write_spec("walk sideways to the right")
