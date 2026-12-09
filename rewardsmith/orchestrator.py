@@ -44,7 +44,7 @@ from .agents import checker as check_spec
 from .agents.base import Attempt, Checker, Coach, Critic, Draft, Editor, Ranker, Rival, Scener, Writer
 from .agents.editor import unified_diff
 from .agents.router import cards as body_cards
-from .coaching import ACTED, ADVISORY, LAST_RUNNER, QUOTA, TOO_EARLY, Call, LiveCoach
+from .coaching import ACTED, ADVISORY, LAST_RUNNER, QUOTA, STOP_VERDICTS, TOO_EARLY, Call, LiveCoach
 from .search import Halving
 from .sim import bodies
 from .sim import progress as sim_progress
@@ -284,7 +284,8 @@ def run_request(
             for (cid, src, result, check), review in zip(trained, reviews):
                 if isinstance(review, Exception):  # _Judge already marked it failed
                     continue
-                scored = Best(cid, src, review.score, review.critique, result.metrics,
+                fixes = db.coach_fixes(conn, rid, n, cids.index(cid))
+                scored = Best(cid, src, review.score, review.critique + _coach_section(fixes), result.metrics,
                               check["pass"] if check else True, check, out_dirs.get(cid))
                 ranked.append(scored)
                 history.append(Attempt(n, cids.index(cid), review.score, review.critique, req.get("turn") or 1))
@@ -310,6 +311,14 @@ def run_request(
     early.close()  # drafts for a round that won't run
     db.set_request(conn, rid, succeeded=int(best is not None and _succeeded(best, settings)))
     return best
+
+
+def _coach_section(fixes: Sequence[str]) -> str:
+    """The coach's mid-training diagnoses of a reward, as a critique section for the editor."""
+    if not fixes:
+        return ""
+    return ("\n\nWhat the live training coach said to change in this reward, while it trained:\n"
+            + "\n".join(f"- {f}" for f in fixes))
 
 
 def _log_pick(conn: sqlite3.Connection, rid: str, cids: list[int], order: list[Best]) -> None:
@@ -478,6 +487,11 @@ def _live_coach(
                  ADVISORY: " (Advice only: the coach doesn't stop runs.)"}.get(action, "")
         message = f"Candidate {idx[call.idx] + 1} at {call.steps / 1e6:.1f}M steps: {obs.note}{after}"
         _locked(lock, db.log_event, conn, rid, "coach", message, round_n=round_n, candidate=idx[call.idx])
+        if obs.verdict in STOP_VERDICTS and obs.diagnosis:
+            # Kept whether or not the run was stopped: the editor reads it when it revises this reward.
+            _locked(lock, db.log_event, conn, rid, "coach_fix",
+                    f"At {call.steps / 1e6:.1f}M steps ({obs.verdict}): {obs.diagnosis}",
+                    round_n=round_n, candidate=idx[call.idx])
 
     def on_stop(i: int, call: Call, metrics: dict[str, Any]) -> None:
         obs = call.observation
@@ -934,6 +948,7 @@ def prepare_turn(
     critique = target["critique"] or ""
     if coach:
         critique += "\n\nThe live training coach's notes on this run:\n" + "\n".join(f"- {c}" for c in coach)
+    critique += _coach_section(db.coach_fixes(conn, target["request_id"], target["round_n"], target["idx"]))
     critique += (
         "\n\nThe user asked to keep going: fix what the critic saw and keep what already works." if keep_going
         else f"\n\nThe user watched this run and asks: “{note}”. Do what they ask first, and keep what already works."

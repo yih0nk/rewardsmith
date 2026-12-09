@@ -321,3 +321,32 @@ def test_coach_events_and_options_reach_the_api(tmp_path, monkeypatch):
         "id": 0, "request_id": rid, "kind": "coach", "message": "Candidate 2 at 2.6M steps: standing still",
         "created_at": 0, "round_n": 1, "candidate": 1,
     }
+
+
+def test_advice_the_coach_could_not_act_on_still_reaches_the_editor(tmp_path):
+    s, conn, req = _start(tmp_path)  # the default: the coach only advises
+    writer = FakeWriter()
+    first = writer.write("walk backwards", "", 4)
+    revised = []
+
+    class Editor(FakeEditor):
+        def revise(self, request, env_doc, best_source, critique, metrics, k, on_idea=None):
+            revised.append((best_source, critique))
+            return super().revise(request, env_doc, best_source, critique, metrics, k, on_idea)
+
+    # Every round-1 reward draws a "revise", so whichever two are carried forward had advice.
+    run_request(conn, s, req, writer, Editor(), FakeCritic(), FakeSimulator(),
+                coach=ScriptedCoach(bad=set(first), verdict="revise"))
+
+    detail = db.get_request(conn, req["id"])
+    fixes = [e for e in detail["events"] if e["kind"] == "coach_fix"]
+    assert fixes and all(e["round_n"] == 1 and "(revise): fix " in e["message"] for e in fixes[:4])
+    assert all(c["status"] == "scored" for c in detail["rounds"][0]["candidates"])  # nothing was stopped
+    assert revised and all("What the live training coach said to change" in critique and f"fix {source}" in critique
+                           for source, critique in revised[:2])
+
+
+def test_a_coach_that_says_continue_leaves_no_fix(tmp_path):
+    s, conn, req = _start(tmp_path)
+    run_request(conn, s, req, FakeWriter(), FakeEditor(), FakeCritic(), FakeSimulator(), coach=FakeCoach())
+    assert not [e for e in db.get_request(conn, req["id"])["events"] if e["kind"] == "coach_fix"]

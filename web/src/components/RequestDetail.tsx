@@ -36,6 +36,8 @@ const EVENT_KINDS: Record<string, string> = {
   error: "error",
   followup: "follow-up",
   mode: "mode",
+  coach: "coach",
+  coach_fix: "coach's fix",
 };
 
 // The gutter number: a conversation's turns count 01, 02, … rather than sharing the page counter.

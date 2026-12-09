@@ -302,6 +302,16 @@ def coach_notes(conn: sqlite3.Connection, rid: str, round_n: int, idx: int) -> l
     return [r["message"] for r in rows]
 
 
+def coach_fixes(conn: sqlite3.Connection, rid: str, round_n: int, idx: int) -> list[str]:
+    """What the live coach said to change in one candidate's reward (its revise and kill
+    verdicts), oldest first. The board's notes are in coach_notes; these are for the editor."""
+    rows = conn.execute(
+        "SELECT message FROM events WHERE request_id = ? AND kind = 'coach_fix' AND round_n = ? AND candidate = ? ORDER BY id",
+        (rid, round_n, idx),
+    ).fetchall()
+    return [r["message"] for r in rows]
+
+
 def list_requests(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     rows = conn.execute("SELECT * FROM requests ORDER BY created_at DESC").fetchall()
     open_stages: dict[str, list[dict[str, Any]]] = {}
