@@ -39,7 +39,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Iterator, Sequence
 
-from . import config, db, modes
+from . import config, db, modes, ranking
 from .agents import checker as check_spec
 from .agents.base import Attempt, Checker, Coach, Critic, Draft, Editor, Ranker, Scener, Writer
 from .agents.editor import unified_diff
@@ -67,10 +67,11 @@ class Best:
     critique: str
     metrics: dict[str, Any]
     passed: bool = True  # the success check held (True when there is no check)
+    check: dict[str, Any] | None = None  # checker.evaluate's result, for the margins
 
-    def rank(self) -> tuple[bool, float]:
-        """A run that passes the check beats any that doesn't; then the higher score wins."""
-        return (self.passed, self.score)
+    def rank(self) -> ranking.Key:
+        """Passing the check first, then the critic's band, then the check margins (ranking.py)."""
+        return ranking.key(self.passed, self.score, self.check)
 
 
 @dataclass
@@ -280,13 +281,15 @@ def run_request(
             for (cid, src, result, check), review in zip(trained, reviews):
                 if isinstance(review, Exception):  # _Judge already marked it failed
                     continue
-                scored = Best(cid, src, review.score, review.critique, result.metrics, check["pass"] if check else True)
+                scored = Best(cid, src, review.score, review.critique, result.metrics,
+                              check["pass"] if check else True, check)
                 ranked.append(scored)
                 history.append(Attempt(n, cids.index(cid), review.score, review.critique, req.get("turn") or 1))
                 if round_best is None or scored.rank() > round_best.rank():
                     round_best = scored
             # Passing runs first, then by score. Stable: on a tie the earlier candidate stays ahead.
             ranked.sort(key=lambda b: b.rank(), reverse=True)
+            _log_pick(conn, rid, cids, [b for b in ranked if b.candidate_id in cids])
 
             db.finish_round(conn, round_id, round_best.candidate_id if round_best else None)
             if round_best and (best is None or round_best.rank() > best.rank()):
@@ -304,6 +307,17 @@ def run_request(
     early.close()  # drafts for a round that won't run
     db.set_request(conn, rid, succeeded=int(best is not None and _succeeded(best, settings)))
     return best
+
+
+def _log_pick(conn: sqlite3.Connection, rid: str, cids: list[int], order: list[Best]) -> None:
+    """Say on the board why this round's first beat its second, when the critic's score alone didn't."""
+    if len(order) < 2 or order[0].score > order[1].score:
+        return
+    first, second = order[0], order[1]
+    db.log_event(conn, rid, "round",
+                 f"Candidate {cids.index(first.candidate_id) + 1} ranks above candidate "
+                 f"{cids.index(second.candidate_id) + 1} ({first.score:g} vs {second.score:g} from the critic): "
+                 f"{ranking.why(first.rank(), second.rank())}")
 
 
 def _start_from(
@@ -513,7 +527,7 @@ def _resume_state(
     ]
     ranked = [
         Best(c["id"], c["reward_src"], c["score"], c["critique"] or "", c["metrics"] or {},
-             (c.get("check_result") or {}).get("pass", True))
+             (c.get("check_result") or {}).get("pass", True), c.get("check_result"))
         for r in rounds for c in r["candidates"] if c["status"] == "scored"
     ]
     ranked.sort(key=lambda b: b.rank(), reverse=True)  # stable: on a tie the earlier candidate stays ahead
@@ -828,17 +842,18 @@ def label(cand: dict[str, Any]) -> str:
     return name if (cand.get("turn") or 1) == 1 else f"Turn {cand['turn']} · {name}"
 
 
-def _rank(cand: dict[str, Any]) -> tuple[bool, float, int, int, int, int]:
-    """How a follow-up picks its target: a run that passes the check, then the higher score.
+def _rank(cand: dict[str, Any]) -> tuple[Any, ...]:
+    """How a follow-up picks its target: ranking.key's order, with two tie-breaks of its own.
 
-    Scores tie a lot (the critic caps a run that fails the task's criterion at 4), so on a tie the
-    run that meets more of the check wins, then the latest: it carries the last turn's fixes and
-    has a saved policy to train on from. Taking the earliest made every "keep going" revise the
-    same turn-1 run again, from scratch, and drop what the turn before it had gained.
+    Runs that fail the task are all capped at 4 by the critic, so among them the one that meets
+    more of the check wins, then the one closest to passing (the margins), and on a full tie the
+    latest: it carries the last turn's fixes and has a saved policy to train on from. Taking the
+    earliest made every "keep going" revise the same turn-1 run again, from scratch.
     """
     check = cand.get("check_result") or {}
     met = sum(1 for clause in check.get("clauses") or () if clause.get("pass"))
-    return (check.get("pass", True), cand["score"], met, cand.get("turn") or 1, cand["round_n"], cand["idx"])
+    passed, band, worst, mean, score = ranking.key(check.get("pass", True), cand["score"], check)
+    return (passed, band, met, worst, mean, score, cand.get("turn") or 1, cand["round_n"], cand["idx"])
 
 
 def prepare_turn(
@@ -911,7 +926,7 @@ def prepare_turn(
         else f"\n\nThe user watched this run and asks: “{note}”. Do what they ask first, and keep what already works."
     )
     parent = Best(target["id"], target["reward_src"], target["score"], critique, target["metrics"] or {},
-                  (target.get("check_result") or {}).get("pass", True))
+                  (target.get("check_result") or {}).get("pass", True), target.get("check_result"))
     # Every turn's attempts so far, oldest first, so the editor doesn't retry what an earlier turn tried.
     history = [
         Attempt(c["round_n"], c["idx"], c["score"], c["critique"] or "", c.get("turn") or 1)

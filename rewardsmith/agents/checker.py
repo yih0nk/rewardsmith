@@ -207,8 +207,23 @@ def evaluate(spec: list[dict[str, Any]], metrics: dict[str, Any]) -> dict[str, A
         if isinstance(actual, bool) or not isinstance(actual, (int, float)) or not math.isfinite(actual):
             actual = None  # missing or NaN: the clause fails, and the result stays valid JSON
         ok = actual is not None and OPS[c["op"]](actual, c["value"])
-        results.append({**c, "actual": actual, "pass": ok})
+        results.append({**c, "actual": actual, "pass": ok, "margin": clause_margin(c, actual)})
     return {"pass": all(r["pass"] for r in results), "clauses": results}
+
+
+MARGIN_FLOOR = 0.05  # of the metric's range: the least a threshold counts as, so "< 0" has a scale
+
+
+def clause_margin(clause: dict[str, Any], actual: float | None) -> float | None:
+    """How far a clause is cleared (positive) or missed (negative), as a fraction of its
+    threshold, clipped to [-1, 3] (clearing it fourfold is as good as it counts). None when the
+    run didn't report the metric. ranking.py orders candidates by these when the critic's scores tie."""
+    if actual is None:
+        return None
+    _, lo, hi = METRICS.get(clause["metric"], ("", 0.0, 1.0))  # outcome rates run 0 to 1
+    scale = max(abs(clause["value"]), MARGIN_FLOOR * (hi - lo))
+    diff = actual - clause["value"] if clause["op"] in (">", ">=") else clause["value"] - actual
+    return round(max(-1.0, min(3.0, diff / scale)), 4)
 
 
 def describe(check: dict[str, Any]) -> str:
