@@ -111,7 +111,8 @@ ADDED_COLUMNS = {
                  "training_steps": "INTEGER",  # optional per-candidate budget, including continued training
                  # The robot (sim/bodies). Rows from before bodies read as the Go1; NULL on a new task = Auto,
                  # until the worker's body router picks one. body_reason: the router's one line on why.
-                 "body": "TEXT DEFAULT 'go1'", "body_reason": "TEXT"},
+                 "body": "TEXT DEFAULT 'go1'", "body_reason": "TEXT",
+                 "recorded": "TEXT"},  # set on a bundled sample run (samples.py): where it was recorded
     "candidates": {
         "flagged_at": "REAL",
         "flag_note": "TEXT",
