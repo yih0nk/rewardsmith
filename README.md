@@ -30,6 +30,17 @@
   <a href="#reference">Reference</a>
 </p>
 
+<p align="center">
+  <img src="assets/demo/hop.gif" alt="A simulated Go1 robot dog hopping with all four feet off the ground" width="270">
+  <img src="assets/demo/ball-to-target.gif" alt="The robot dog pushing an orange ball into a green target zone" width="270">
+  <img src="assets/demo/trot.gif" alt="The robot dog trotting fast" width="270">
+</p>
+
+<p align="center">
+  <em>Real rollouts from one sentence each: "hop with all four feet leaving the ground at the same time",<br>
+  "make robot move ball to a target destination", "trot forward as fast as you can without falling".</em>
+</p>
+
 ---
 
 ## Overview
@@ -101,8 +112,27 @@ board publicly.
 
 ## Quick start
 
-Fake mode returns canned rewards and synthetic metrics, so the full loop and the
-board run on a laptop with no GPU and no API key.
+No GPU and no API key needed. With Python 3.10+ and Node 18+:
+
+```sh
+git clone https://github.com/yih0nk/rewardsmith.git && cd rewardsmith
+bash scripts/demo.sh
+```
+
+This installs into `.venv`, builds the board and opens it at `http://localhost:8000`.
+The demo has two kinds of runs, and the board labels which is which:
+
+- **Recorded runs.** Three conversations trained on an RTX 4090 during the hackathon,
+  with their real reward code, diffs, metrics, critiques and rollout videos: a hop and
+  a ball push that passed, and a hind-leg stand that never did. They live in
+  [`assets/samples/`](assets/samples/).
+- **New tasks.** Anything you type runs the whole loop with a fake simulator and a
+  fake LLM: canned rewards, synthetic metrics, no video, about 25 seconds. It shows how
+  the loop and the live board behave, not what a robot would learn.
+
+### Developing
+
+To work on the code, run the three processes yourself (fake mode is the default):
 
 ```sh
 uv venv --python 3.11 .venv
@@ -134,6 +164,7 @@ Settings are read from `.env` in the working directory; exported variables take 
 | `REWARDSMITH_EDITOR` | `claude` | Who revises rewards: `claude` or `droid`. |
 | `REWARDSMITH_SUCCESS_SCORE` | `8` | Critic score (0–10) at which a run stops early. Set `11` to always run every round. |
 | `REWARDSMITH_HOME` | `.rewardsmith` | Location of the SQLite database and rendered videos. |
+| `REWARDSMITH_FAKE_PACE` | `0` | Seconds a fake candidate takes to "train", so the live board has something to show. The demo uses `20`. |
 
 See [`.env.example`](.env.example) for the full list.
 
@@ -192,20 +223,25 @@ separately, which makes reward hacking easy to spot.
 | [`rewardsmith/sim/`](rewardsmith/sim/) | Playground environment, reward injection, training, rendering, metrics |
 | [`rewardsmith/sim/bodies/`](rewardsmith/sim/bodies/) | The robot bodies (Go1, G1) and their registry |
 | [`assets/walkers/`](assets/walkers/) | Pretrained walker policies |
+| [`assets/samples/`](assets/samples/) | Recorded GPU runs the demo shows (built by [`scripts/make_samples.py`](scripts/make_samples.py)) |
 | [`rewardsmith/modes.py`](rewardsmith/modes.py) | Instant and Effort settings |
 | [`rewardsmith/server.py`](rewardsmith/server.py), [`db.py`](rewardsmith/db.py) | REST API and SQLite storage |
 | [`rewardsmith/bench/`](rewardsmith/bench/) | Benchmark behaviors and their fixed checks |
 | [`web/`](web/) | The board (React + Vite) |
 | [`scripts/`](scripts/) | Setup, benchmark, regression and standalone tools |
-| [`docs/`](docs/) | Design notes: [deployment](docs/deploy.md), [robot bodies](docs/bodies.md), [warm starts](docs/warm-start.md) |
+| [`docs/`](docs/) | Design notes: [deployment](docs/deploy.md), [robot bodies](docs/bodies.md), [warm starts](docs/warm-start.md), [known issues](docs/known-issues.md) |
 
 ## Reference
 
 ### Tests
 
 ```sh
-.venv/bin/python -m pytest -q
+.venv/bin/python -m pytest -q            # about 20 s; simulator tests skip without MuJoCo
+(cd web && npm test)
 ```
+
+With JAX and the `sim` extra installed (as `scripts/runpod_setup.sh` does), the MuJoCo
+and PPO tests run too, on the CPU if there is no GPU: about 7 minutes on a laptop.
 
 <details>
 <summary><strong>Scene-aware success checks</strong></summary>
@@ -230,7 +266,7 @@ Scene success also supports named per-episode outcomes:
 |---|---|
 | `push:box:zone` | A movable object starts outside the zone, moves at least 0.1 m while the robot is nearby, settles fully inside for 0.5 s and remains inside at termination. Containment includes object size; touching is not enough. |
 | `climb:step` | The upright robot is above the box top with at least two feet in contact with its top surface, sustained for 0.5 s. |
-| `stand_on:step` | The robot is supported on the step and stationary for 1 s. |
+| `stand_on:step` | The robot is supported on the step and stationary for 1 s (net motion over each half second, so action noise doesn't count). |
 | `avoid:obstacle` | Conservative swept planar clearance of the robot and feet around the obstacle throughout the episode, plus at least 0.5 m of progress. Standing still cannot pass. |
 | `all:reach:goal&avoid:obstacle` | Both objectives hold in the same episodes. |
 | `sequence:reach:ball>climb:step>stand_on:step` | Stages complete in order, with fresh holding intervals after each. `@SECONDS` sets an explicit hold of up to 10 s, e.g. `stand_on:step@2`. The whole sequence must fit in the 10 s evaluation. |
@@ -332,6 +368,15 @@ observations, and say so in the PR. `--record` refuses to write a baseline whose
 behavior checks fail.
 
 </details>
+
+## Status
+
+A hackathon project, not maintained as a product. On a single RTX 4090 at the
+hackathon, three requests passed both their success check and the critic: a hop, a
+fast trot and pushing a ball to a target. Walking sideways and on rough terrain scored
+7 to 8 from the critic but missed their checks. A hind-leg stand and stopping a ball
+inside its goal were never learned. It has not run on a GPU since.
+[docs/known-issues.md](docs/known-issues.md) lists what is wrong or unproven and why.
 
 ## Team
 
