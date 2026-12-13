@@ -11,8 +11,8 @@ Settings (env vars):
   REWARDSMITH_ROBUSTNESS  1 = score the policy on unseen robots, seeds and pushes (default 1)
   REWARDSMITH_XLA_AUTOTUNE  1 to keep XLA's GPU autotuner on (off by default, see below)
   REWARDSMITH_WARM_START  1 = build on the body's pretrained skill (default 1, when the file exists)
-  REWARDSMITH_WALKER      the Go1 walker checkpoint (default /workspace/pretrained/go1_walker/params.pkl;
-                          scripts/train_walker.py makes it); other bodies name theirs in skill_checkpoint
+  REWARDSMITH_WALKER      the Go1 walker checkpoint (default assets/walkers/go1_walker/params.pkl, checked in;
+                          scripts/train_walker.py retrains it); other bodies name theirs in skill_checkpoint
   REWARDSMITH_MODE        how a candidate uses the walker (default steer with a walker, off without):
                           steer = the policy outputs velocity commands to the frozen walker;
                           tune  = the policy is the walker's own network, fine-tuned on the reward;

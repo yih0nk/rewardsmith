@@ -10,7 +10,7 @@ and any training job can continue from any saved policy.
 policy once, with Playground's own reward, PPO config and domain randomization:
 
     flock /workspace/gpu.lock env MUJOCO_GL=egl .venv/bin/python scripts/train_walker.py \
-        --out /workspace/pretrained/go1_walker
+        --out out/go1_walker
 
 On the 4090 (warp) it takes 330 s: 39 s compile, then 213M steps (brax rounds
 200M up to whole eval blocks). Velocity tracking on 64 randomized robots, held
@@ -28,12 +28,12 @@ command, after a settling second:
 
 It writes `params.pkl` (final), `params_<steps>.pkl` per eval, `walker.json`
 (curve, tracking) and `walker.mp4` (a command tour). The final `params.pkl` and `walker.json` of the Go1
-and G1 walkers are in `assets/walkers/`; `scripts/fetch_walkers.sh` puts them in `/workspace/pretrained/`.
+and G1 walkers are in `assets/walkers/`, where the bodies read them by default.
 
 ### The G1 walker
 
     /workspace/gpu_job.sh env MUJOCO_GL=egl .venv/bin/python scripts/train_walker.py --env g1 \
-        --out /workspace/pretrained/g1_walker
+        --out out/g1_walker
 
 Playground's stock `G1JoystickFlatTerrain` reward and PPO config, on robots randomized by the G1
 body's randomizer. On the 4090 (warp): 1001 s for 200M steps, 141 s of it compile (155-250k steps/s).
@@ -45,7 +45,7 @@ cut after `params.pkl` was saved to free the GPU for the first G1 request.
 
 ## How a candidate uses the walker (`REWARDSMITH_MODE`)
 
-With `REWARDSMITH_WALKER` present (default `/workspace/pretrained/go1_walker/params.pkl`):
+With `REWARDSMITH_WALKER` present (default `assets/walkers/go1_walker/params.pkl`):
 
 - **steer** (default): the policy steers the frozen walker. Its action is a
   command target in [-1, 1]^3, scaled to Playground's command ranges (forward
@@ -132,7 +132,7 @@ the checkpoint.
 | variable | default | |
 |---|---|---|
 | `REWARDSMITH_WARM_START` | 1 | build on the walker |
-| `REWARDSMITH_WALKER` | /workspace/pretrained/go1_walker/params.pkl | the walker checkpoint |
+| `REWARDSMITH_WALKER` | assets/walkers/go1_walker/params.pkl | the walker checkpoint |
 | `REWARDSMITH_MODE` | steer (off without a walker) | steer / tune / off |
 | `REWARDSMITH_STOCK` | gait | tune mode's stock profile: gait / pose / off |
 | `REWARDSMITH_STOCK_WEIGHT` | 1.0 | multiplier on the stock scales |

@@ -177,7 +177,6 @@ under `/workspace`:
 
 ```sh
 bash scripts/runpod_setup.sh      # prints `jax backend: gpu`
-bash scripts/fetch_walkers.sh     # pretrained Go1 and G1 walkers into /workspace/pretrained
 bash scripts/pod/build_web.sh     # installs Node and builds web/dist
 # add ANTHROPIC_API_KEY=... to .env
 bash scripts/pod/start_live.sh    # server and worker, real simulator and Claude

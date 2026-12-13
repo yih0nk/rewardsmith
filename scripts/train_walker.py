@@ -1,7 +1,7 @@
 """Train a Playground stock joystick walker once. Every candidate warm-starts from it.
 
     /workspace/gpu_job.sh env MUJOCO_GL=egl .venv/bin/python scripts/train_walker.py \
-        --out /workspace/pretrained/go1_walker [--steps 200000000] [--env g1]
+        --out out/go1_walker [--steps 200000000] [--env g1]
 
 Playground's own env, reward and PPO config (Go1JoystickFlatTerrain, or the --env
 robot's), on domain-randomized robots, as its notebooks train them. Writes to --out:
@@ -10,7 +10,7 @@ robot's), on domain-randomized robots, as its notebooks train them. Writes to --
   walker.json        training time, the eval curve, and velocity tracking per command
   walker.mp4         a tour: stand, forward, turn, back, sideways, fast forward, stand
 --eval-only PARAMS skips training and measures (and films) those params.
-The walkers the bodies use are also in git (assets/walkers/); scripts/fetch_walkers.sh installs them.
+The walkers the bodies use by default are checked in under assets/walkers/.
 """
 
 import argparse
@@ -103,7 +103,7 @@ TRACK_ENVS, TRACK_STEPS, SETTLE_STEPS = 64, 500, 100
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", type=Path, default=Path("/workspace/pretrained/go1_walker"))
+    ap.add_argument("--out", type=Path, default=Path("out/go1_walker"))
     ap.add_argument("--steps", type=int, default=200_000_000, help="Playground's default for this env")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--impl", default=None)

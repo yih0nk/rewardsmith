@@ -4,6 +4,7 @@ Cheap to import: sim/go1.py (jax, mujoco) loads on the first make_env or randomi
 """
 
 import os
+from pathlib import Path
 from typing import Any
 
 from .. import go1_spec
@@ -11,7 +12,7 @@ from ..scene import EMPTY, SceneSpec
 from . import register
 from .base import Capabilities
 
-DEFAULT_WALKER = "/workspace/pretrained/go1_walker/params.pkl"  # scripts/train_walker.py
+DEFAULT_WALKER = str(Path(__file__).resolve().parents[3] / "assets" / "walkers" / "go1_walker" / "params.pkl")
 
 
 class Go1Body:

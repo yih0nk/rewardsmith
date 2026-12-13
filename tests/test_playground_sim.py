@@ -11,7 +11,7 @@ WALK_BACKWARDS = (Path(__file__).parent.parent / "examples" / "rewards" / "walk_
 
 
 def test_simulator_uses_the_go1_contract_and_gate():
-    sim = PlaygroundSimulator(preset="smoke")
+    sim = PlaygroundSimulator(preset="smoke", walker="")
     assert sim.describe() == describe()
     assert sim.gate(WALK_BACKWARDS) is None
     assert "SyntaxError" in sim.gate("def reward(:")
