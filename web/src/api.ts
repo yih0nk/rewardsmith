@@ -1,3 +1,4 @@
+import type { Scene } from "./scene";
 export type Status = "queued" | "running" | "paused" | "done" | "failed" | "cancelled";
 
 // Live training progress, written by the training process as it goes.
@@ -112,6 +113,8 @@ export interface RequestSummary {
   target_candidate_id?: number | null;
   // 1 when a follow-up's note changed the scene, so it trained from scratch.
   scene_changed?: number | null;
+  // The scene it trains in (sim/scene.py); null until the scene writer is done.
+  scene?: Scene | null;
   // The robot it trains (a body name from Health.bodies). null = Auto, until the worker picks one;
   // older servers leave it out (the Go1). body_reason: why Claude picked it, one line.
   body?: string | null;

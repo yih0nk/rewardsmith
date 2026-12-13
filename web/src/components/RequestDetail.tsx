@@ -20,6 +20,7 @@ import FlagControl from "./FlagControl";
 import RewardTerms from "./RewardTerms";
 import RewardXray from "./RewardXray";
 import RewardEditor from "./RewardEditor";
+import SceneMap from "./SceneMap";
 import RolloutView from "./RolloutView";
 import RoundGallery from "./RoundGallery";
 import RoundTimeline, { formatDelta, roundScore } from "./RoundTimeline";
@@ -466,6 +467,15 @@ export default function RequestDetail({
               Optional detail · click a row to open it
             </span>
           </h3>
+          {detail.scene && detail.scene.objects.length > 0 && (
+            // Open until something has trained: the first thing there is to look at.
+            <details open={!detail.rounds.some((r) => r.candidates.some((c) => c.metrics))}>
+              <summary>
+                Scene <span>where each object can start, from above</span>
+              </summary>
+              <SceneMap scene={detail.scene} />
+            </details>
+          )}
           {detail.rounds.length > 0 && (
             <details>
               <summary>

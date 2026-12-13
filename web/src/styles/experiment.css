@@ -906,3 +906,67 @@ button.round:hover .label {
   background: var(--dp-color-emphasis);
   color: var(--dp-color-ground);
 }
+
+/* The scene from above (SceneMap): hairline rings a metre apart, objects in their own colours. */
+.scene-map {
+  display: grid;
+  grid-template-columns: minmax(0, 260px) minmax(0, 1fr);
+  gap: var(--dp-spacing-column-gap);
+  align-items: start;
+  margin: 0;
+}
+@media (max-width: 640px) {
+  .scene-map {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.scene-map svg {
+  width: 100%;
+  aspect-ratio: 1;
+  background: var(--dp-color-ground);
+  border: var(--dp-border-hairline) solid var(--dp-color-rule);
+}
+.scene-map .ring {
+  fill: none;
+  stroke: var(--dp-color-rule);
+  stroke-width: 0.015;
+}
+.scene-map .ring-label,
+.scene-map .obj-label {
+  font-family: var(--dp-typography-face);
+  fill: var(--dp-color-ink-muted);
+}
+.scene-map .obj-label {
+  fill: var(--dp-color-text);
+}
+.scene-map .spawn {
+  fill-opacity: 0.16;
+  stroke-opacity: 0.6;
+  stroke-width: 0.015;
+  stroke-dasharray: 0.06 0.04;
+}
+.scene-map .obj.zone {
+  fill-opacity: 0.55;
+}
+.scene-map .robot {
+  fill: var(--dp-color-emphasis);
+}
+.scene-map figcaption {
+  display: grid;
+  gap: var(--dp-spacing-inset);
+  font-size: var(--dp-typography-label);
+}
+.scene-map ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--dp-spacing-inset);
+}
+.scene-map .swatch {
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  margin-right: 0.4em;
+  vertical-align: -0.05em;
+}
