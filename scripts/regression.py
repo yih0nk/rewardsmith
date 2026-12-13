@@ -15,7 +15,7 @@ than 5% below the baseline's. spin_in_place is advisory: it WARNs instead, becau
 its training is unstable on unchanged code (a whole run of 3 can fall or land 10% low). Timings are medians too (with the repeats contending
 for the GPU, as candidates in a round do); they are reported, never failed.
 
-Run it on the GPU pod under the shared lock (see the README).
+Run it on the GPU pod under the shared lock (see docs/benchmark.md).
 """
 
 import argparse

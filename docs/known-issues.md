@@ -157,6 +157,6 @@ train two rewards on two seeds each instead of four rewards on one.
 
 - The benchmark's `limp` behavior needs a per-foot contact metric and is skipped.
 - `spin_in_place` is unstable across identical training runs (see the regression suite
-  notes in the README), so it only warns.
+  notes in docs/benchmark.md), so it only warns.
 - Fake mode synthesizes metrics from a hash of the reward's source. It exercises the
   loop and the board, and says nothing about what a robot would learn.
