@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 
-from .base import Cull, Job, OnDone, RunResult, Stopped, run_sequentially
+from .base import Cull, Job, OnDone, RunResult, SimulatorBase, Stopped, run_sequentially
 from .bodies import DEFAULT_BODY, get_body
 from .go1_spec import describe
 from .progress import ProgressWriter
@@ -44,7 +44,7 @@ def _parse(source: str) -> ast.Module:
             return ast.parse(source)
 
 
-class FakeSimulator:
+class FakeSimulator(SimulatorBase):
     evaluation_spec: list[dict] | None = None
     body: str = DEFAULT_BODY  # a bodies.BODIES key; the fake trains every body the same way
 

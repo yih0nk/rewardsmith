@@ -68,6 +68,38 @@ class Simulator(Protocol):
         """
         ...
 
+    # SimulatorBase gives every simulator these as no-ops.
+    def warm_up(self, n: int) -> None: ...
+
+    def close_warm_pool(self) -> None: ...
+
+    def plan_request(self, text: str, scene: SceneSpec | None = None) -> str | None: ...
+
+    def set_evaluation_spec(self, spec: list[dict[str, Any]] | None) -> None: ...
+
+    def set_body(self, name: str | None) -> None: ...
+
+
+class SimulatorBase:
+    """No-op defaults for the parts of a Simulator only some simulators need, so the worker can
+    call them on any simulator. PlaygroundSimulator overrides all of them."""
+
+    def warm_up(self, n: int) -> None:
+        """Start n training processes ahead of the next round."""
+
+    def close_warm_pool(self) -> None:
+        """Release processes warm_up started that no round used."""
+
+    def plan_request(self, text: str, scene: SceneSpec | None = None) -> str | None:
+        """Pick per-request training settings; return a line for the log, or None for no plan."""
+        return None
+
+    def set_evaluation_spec(self, spec: list[dict[str, Any]] | None) -> None:
+        """The success check the rollout evaluation should measure."""
+
+    def set_body(self, name: str | None) -> None:
+        """Train the next request on this body (None: the default)."""
+
 
 def run_sequentially(
     sim: Simulator, jobs: list[Job], scene: SceneSpec | None = None, on_done: OnDone | None = None

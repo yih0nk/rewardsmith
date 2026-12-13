@@ -47,7 +47,7 @@ if os.environ.get("REWARDSMITH_XLA_AUTOTUNE") != "1" and "xla_gpu_autotune_level
 
 from . import budget, evaluation, gate, go1, parallel, train  # noqa: E402
 from .bodies import DEFAULT_BODY, get_body  # noqa: E402
-from .base import Cull, Job, OnDone, RunResult, Stopped  # noqa: E402
+from .base import Cull, Job, OnDone, RunResult, SimulatorBase, Stopped  # noqa: E402
 from .progress import ProgressWriter  # noqa: E402
 from .scene import EMPTY, SceneSpec  # noqa: E402
 
@@ -76,7 +76,7 @@ def default_walker(body: str | None = None) -> str:
     return path
 
 
-class PlaygroundSimulator:
+class PlaygroundSimulator(SimulatorBase):
     def __init__(
         self,
         env_name: str | None = None,

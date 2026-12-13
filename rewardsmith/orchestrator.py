@@ -131,18 +131,15 @@ def run_request(
     start, best, ranked, history = _resume_state(conn, rid, settings.artifacts_dir)
     if follow_up is not None and not history:  # later rounds of a follow-up still see the earlier turns
         history = list(follow_up.history)
-    warm_up = getattr(sim, "warm_up", None)
-    if warm_up:  # round 1's training processes warm up during the scene and check calls too
-        warm_up(k)
+    sim.warm_up(k)  # round 1's training processes warm up during the scene and check calls too
     scener, checker = _staged(scener, conn, rid, "scene"), _staged(checker, conn, rid, "check")
     if start > 1:
         db.log_event(conn, rid, "control", f"Resuming at round {start}")
         scene = scene_spec.parse(req["scene"]) if req.get("scene") is not None else scene_spec.EMPTY
     else:
         scene = _make_scene(conn, req, scener)
-    plan = getattr(sim, "plan_request", None)
-    if plan:  # per-request steps and stock terms (sim/budget.py); describe() names the stock terms
-        message = plan(text, scene)
+    message = sim.plan_request(text, scene)  # per-request steps and stock terms (sim/budget.py)
+    if message is not None:  # describe() names the stock terms the plan picked
         steps = getattr(sim, "steps", None)
         if req.get("training_steps") is not None and hasattr(sim, "steps"):
             sim.steps = req["training_steps"]  # type: ignore[attr-defined]
@@ -171,17 +168,13 @@ def run_request(
         try:
             _checkpoint(conn, rid, round_boundary=True)
         except (Paused, Cancelled):  # the processes warm_up started would outlive the run
-            close_pool = getattr(sim, "close_warm_pool", None)
-            if close_pool:
-                close_pool()
+            sim.close_warm_pool()
             early.close()
             raise
         round_id = db.add_round(conn, rid, n)
         db.log_event(conn, rid, "round", f"Round {n} started")
         try:
-            warm_up = getattr(sim, "warm_up", None)  # start the training processes while Claude writes
-            if warm_up:
-                warm_up(k)
+            sim.warm_up(k)  # start the training processes while Claude writes
 
             try:
                 on_idea = _idea_events(conn, rid)  # each idea goes on the board while Claude still writes
@@ -287,9 +280,7 @@ def run_request(
             if best and n >= settings.min_rounds and _succeeded(best, settings):
                 break
         finally:
-            close_pool = getattr(sim, "close_warm_pool", None)
-            if close_pool:
-                close_pool()
+            sim.close_warm_pool()
 
     early.close()  # drafts for a round that won't run
     db.set_request(conn, rid, succeeded=int(best is not None and _succeeded(best, settings)))
@@ -640,9 +631,7 @@ def _settle_spec(
     """The request's check and its error, stored, and handed to the simulator to measure."""
     spec = _success_spec(conn, req, checker, scene, pending)
     check_error = db.get_request(conn, req["id"]).get("success_check_error")
-    set_spec = getattr(sim, "set_evaluation_spec", None)
-    if set_spec:
-        set_spec(spec if not check_error else None)
+    sim.set_evaluation_spec(spec if not check_error else None)
     return spec, check_error
 
 
@@ -1105,9 +1094,7 @@ def prewarm(sim: Simulator, settings: config.Settings) -> None:
     largest round any mode runs; run_many closes the ones a smaller round doesn't use.
     Each job gets the request's settings (steps, mode) when it is handed over, not now.
     """
-    warm_up = getattr(sim, "warm_up", None)
-    if warm_up:
-        warm_up(modes.largest_round(settings))
+    sim.warm_up(modes.largest_round(settings))
 
 
 def run_turn(
@@ -1138,16 +1125,12 @@ def run_turn(
 def on_body(sim: Simulator, body: str) -> Iterator[None]:
     """Train on body for one request, then put the simulator's previous body back. set_body
     also picks the body's walker and mode, so it runs before plan_request and describe."""
-    set_body = getattr(sim, "set_body", None)
-    if set_body is None:
-        yield
-        return
     before = getattr(sim, "body", None)
-    set_body(body)
+    sim.set_body(body)
     try:
         yield
     finally:
-        set_body(before)
+        sim.set_body(before)
 
 
 def main() -> None:
