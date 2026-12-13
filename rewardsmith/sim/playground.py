@@ -45,7 +45,7 @@ os.environ.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
 if os.environ.get("REWARDSMITH_XLA_AUTOTUNE") != "1" and "xla_gpu_autotune_level" not in os.environ.get("XLA_FLAGS", ""):
     os.environ["XLA_FLAGS"] = f"{os.environ.get('XLA_FLAGS', '')} --xla_gpu_autotune_level=0".strip()
 
-from . import budget, evaluation, gate, go1, go1_spec, parallel, train  # noqa: E402
+from . import budget, evaluation, gate, go1, parallel, train  # noqa: E402
 from .bodies import DEFAULT_BODY, get_body  # noqa: E402
 from .base import Cull, Job, OnDone, RunResult, Stopped  # noqa: E402
 from .progress import ProgressWriter  # noqa: E402

@@ -7,7 +7,6 @@ pytest.importorskip("mujoco_playground")
 
 import numpy as np  # noqa: E402
 import jax  # noqa: E402
-import jax.numpy as jnp  # noqa: E402
 
 from rewardsmith.sim import evaluation, go1, render, robustness, scene  # noqa: E402
 from rewardsmith.sim.train import TrainResult  # noqa: E402

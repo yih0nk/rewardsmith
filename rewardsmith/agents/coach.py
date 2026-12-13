@@ -11,7 +11,8 @@ It runs on a fast model (Claude Haiku 5.5 by default) and never blocks training.
 import base64
 import json
 import time
-from typing import Any, Sequence
+from typing import Any
+from collections.abc import Sequence
 
 import anthropic
 

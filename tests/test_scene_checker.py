@@ -235,7 +235,6 @@ def test_real_checker_can_return_a_concrete_push_plan(monkeypatch):
 
 def test_checker_runs_while_the_writer_writes_and_settles_before_training(tmp_path):
     import threading
-    from dataclasses import replace
 
     from rewardsmith import config, db
     from rewardsmith.agents.fake import FakeCritic, FakeEditor, FakeWriter

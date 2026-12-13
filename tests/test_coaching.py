@@ -13,7 +13,6 @@ from rewardsmith.agents.coach import ClaudeCoach, check_now, cost, prompt
 from rewardsmith.agents.fake import FakeCoach, FakeCritic, FakeEditor, FakeWriter
 from rewardsmith.coaching import ACTED, ADVISORY, LAST_RUNNER, NOTHING, QUOTA, TOO_EARLY, LiveCoach
 from rewardsmith.orchestrator import build_coach, run_request
-from rewardsmith.sim.base import RunResult
 from rewardsmith.sim.fake import FakeSimulator
 from rewardsmith.sim.progress import ProgressWriter
 

@@ -11,7 +11,8 @@ import json
 import logging
 import tempfile
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
+from collections.abc import Sequence
 
 import anthropic
 from pydantic import BaseModel
