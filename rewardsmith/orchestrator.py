@@ -42,7 +42,7 @@ from typing import Any
 from collections.abc import Iterator
 
 from . import config, db, modes
-from .agents.base import Attempt, Checker, Coach, Critic, Editor, Scener, Writer
+from .agents.base import Attempt, Checker, Coach, Critic, Draft, Editor, Scener, Writer
 from .agents.editor import unified_diff
 from .sim import scene as scene_spec
 from .sim.base import Simulator
@@ -55,7 +55,7 @@ from .loop.drafts import _EarlyDrafts, _as_draft, _idea_events, _offset, _pass_g
 from .loop.judge import _coach_section, _Judge, _log_pick, _succeeded
 from .loop.live import _live_coach, _log_coach_stats
 from .loop.state import Best, Cancelled, FollowUp, Paused, Refused, _checkpoint, _describe, _resume_state, _task
-from .loop.turns import label, prepare_turn  # noqa: F401
+from .loop.turns import YOUR_EDIT, label, prepare_turn  # noqa: F401
 
 log = logging.getLogger("rewardsmith.worker")
 
@@ -133,7 +133,10 @@ def run_request(
                 with db.stage(conn, rid, "writing", n):
                     drafts = early.collect(on_idea)  # already written while the last round trained
                     rest, on_rest = k - len(drafts), _offset(on_idea, len(drafts))
-                    if rest and best is None and follow_up is not None:
+                    if best is None and follow_up is not None and follow_up.own is not None:
+                        parent = follow_up.parent.source  # the user's edit, alone: it is what they want to see
+                        drafts = [Draft(follow_up.own, unified_diff(parent, follow_up.own), YOUR_EDIT, parent)]
+                    elif rest and best is None and follow_up is not None:
                         drafts += _revise(editor, text, env_doc, [follow_up.parent], rest, follow_up.history, on_rest)
                     elif rest and best is None:
                         drafts += [_as_draft(d) for d in writer.write(text, env_doc, rest, on_idea=on_rest)]

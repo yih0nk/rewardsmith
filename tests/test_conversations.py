@@ -12,6 +12,7 @@ from rewardsmith import config, db, modes, orchestrator
 from rewardsmith.agents.fake import FakeChecker, FakeCritic, FakeEditor, FakeScener, FakeWriter
 from rewardsmith.agents.followup import FakeFollowupReader
 from rewardsmith.loop.drafts import _as_draft
+from rewardsmith.loop.turns import OWN_NOTE, YOUR_EDIT
 from rewardsmith.orchestrator import prepare_turn, run_request, run_turn, training_budget
 from rewardsmith.sim.fake import FakeSimulator
 
@@ -400,3 +401,49 @@ def test_a_draft_with_idea_and_source_swapped_is_put_right():
     assert (fixed.source, fixed.idea) == (code, "Push from behind the ball, then stop in the goal.")
     fine = Draft(code, idea="def reward is mentioned in prose here")
     assert _as_draft(fine) == fine
+
+
+def test_a_follow_up_with_the_users_own_reward_trains_just_that_first(tmp_path):
+    s = _settings(tmp_path, max_rounds=2)
+    conn = db.connect(s.db_path)
+    rid = _first_turn(conn, s)
+    target = db.scored_candidates(conn, rid)[-1]
+    mine = target["reward_src"].replace("return {", "return {'mine': 0.5 * action[0], ", 1)
+    assert mine != target["reward_src"]
+
+    t2 = db.add_turn(conn, rid, OWN_NOTE, target["id"], mode=modes.EFFORT, own_reward=mine)
+    req = db.claim_next_request(conn)
+    editor, writer = Calls(FakeEditor()), Calls(FakeWriter())
+    req, follow = prepare_turn(conn, s, req, FakeFollowupReader())
+    run_request(conn, s, req, writer, editor, FakeCritic(), FakeSimulator(), checker=FakeChecker(),
+                scener=FakeScener(), follow_up=follow)
+
+    turn = db.get_request(conn, t2)
+    first, second = turn["rounds"]
+    (yours,) = first["candidates"]  # the user's edit alone, whatever the mode's K
+    assert yours["reward_src"] == mine and yours["idea"] == YOUR_EDIT and yours["status"] == "scored"
+    assert "+    return {'mine'" in yours["diff"]
+    assert "user's follow-up" not in turn["task"]  # no note of theirs to pass on
+    assert any("Training your edit" in e["message"] for e in turn["events"])
+    assert not [c for c in writer.calls if c[0] == "write"]
+    sources = [args[2] for name, args in editor.calls if name == "revise"]
+    assert sources and all(src == mine for src in sources)  # round 2 builds on the user's edit
+    assert len(second["candidates"]) == s.candidates_per_round
+
+
+def test_the_api_takes_an_edited_reward_only_with_the_candidate_it_edits(tmp_path, monkeypatch):
+    client = _client(tmp_path, monkeypatch)
+    rid = client.post("/api/requests", json={"text": "walk backwards"}).json()["id"]
+    conn = db.connect(tmp_path / "rewardsmith.db")
+    round_id = db.add_round(conn, rid, 1)
+    cid = db.add_candidate(conn, round_id, 0, "def reward(state, action, prev_action):\n    return {}\n")
+    src = "def reward(state, action, prev_action):\n    return {'x': 1.0}\n"
+    url = f"/api/conversations/{rid}/turns"
+
+    assert client.post(url, json={"own_reward": src}).status_code == 422
+    bad = client.post(url, json={"own_reward": "def reward(:\n", "target_candidate_id": cid})
+    assert bad.status_code == 422 and "line 1" in bad.json()["detail"]
+    ok = client.post(url, json={"own_reward": src, "target_candidate_id": cid})
+    assert ok.status_code == 201
+    row = db.get_request(conn, ok.json()["id"])
+    assert (row["own_reward"], row["text"], row["target_candidate_id"]) == (src, OWN_NOTE, cid)

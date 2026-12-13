@@ -19,6 +19,8 @@ log = logging.getLogger("rewardsmith.worker")
 
 # Notes that only ask for more of the same: the editor improves on what the critic saw.
 KEEP_GOING = re.compile(r"^\s*(keep going|continue|keep training|more|again|go on|improve( it)?)[.!]*\s*$", re.I)
+OWN_NOTE = "Try my edit to the reward"  # a follow-up that trains the user's own reward, with no note of theirs
+YOUR_EDIT = "Your edit"  # that reward's idea on the board, which names the user as its author
 
 def _latest_params(out_dir: Path) -> Path | None:
     """A run's latest saved policy (params_<steps>.pkl), or None."""
@@ -56,7 +58,8 @@ def prepare_turn(
     if (req.get("turn") or 1) == 1 or db.get_request(conn, rid)["rounds"]:
         return req, None  # a first turn, or a follow-up resuming after its first round
     note = req["text"].strip()
-    keep_going = not note or bool(KEEP_GOING.match(note))
+    own = req.get("own_reward")
+    keep_going = not note or bool(KEEP_GOING.match(note)) or (own is not None and note == OWN_NOTE)
     target = db.get_candidate(conn, req["target_candidate_id"]) if req.get("target_candidate_id") else None
     if target is None:
         scored = [c for c in db.scored_candidates(conn, req["conversation_id"]) if c["request_id"] != rid]
@@ -93,7 +96,7 @@ def prepare_turn(
         init_params = _latest_params(
             sim_progress.candidate_dir(settings.artifacts_dir, target["request_id"], target["round_n"], target["idx"])
         )
-    what = "Keep going" if keep_going else f"“{note}”"
+    what = "Training your edit of its reward" if own else "Keep going" if keep_going else f"“{note}”"
     db.log_event(conn, rid, "followup", f"Refining {label(target)} (score {target['score']:g}). {what}.")
     if changed:
         db.log_event(conn, rid, "followup", f"Your note changes the scene: {why} Writing a new scene and success check; "
@@ -120,4 +123,4 @@ def prepare_turn(
         Attempt(c["round_n"], c["idx"], c["score"], c["critique"] or "", c.get("turn") or 1)
         for c in db.scored_candidates(conn, req["conversation_id"]) if c["request_id"] != rid
     ]
-    return db.get_request(conn, rid), FollowUp(parent, history, init_params)
+    return db.get_request(conn, rid), FollowUp(parent, history, init_params, own)

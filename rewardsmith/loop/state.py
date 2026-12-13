@@ -32,6 +32,7 @@ class FollowUp:
     parent: Best  # the candidate to refine; its critique carries the coach's and the user's notes
     history: list[Attempt]  # the editor's history: every earlier turn's scored candidates
     init_params: Path | None = None  # the parent's latest policy, when the simulator can continue it
+    own: str | None = None  # the user's edit of the parent's reward: round 1 trains just this
 
 class Paused(Exception):
     """A pause was requested and the run reached a round boundary."""
