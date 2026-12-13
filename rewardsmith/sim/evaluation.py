@@ -22,7 +22,8 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from . import go1_spec, outcomes, pose, render, robustness, scene_eval, xray
+from . import go1_spec, outcomes, pose, render, replay, robustness, scene_eval, xray
+from .bodies import get_body
 from .base import ROLLOUT_STEPS
 from .go1 import Go1Env
 from .train import TrainResult
@@ -85,6 +86,8 @@ def evaluate(
     video_path, frames = render.render_rollout(
         env, qpos, out_dir, mocap_pos=reset["mocap_pos"][video], mocap_quat=reset["mocap_quat"][video], body=body,
     )
+    replay.write(out_dir, env.mj_model, qpos, env.dt, get_body(body).name,
+                 mocap_pos=reset["mocap_pos"][video], mocap_quat=reset["mocap_quat"][video])
     metrics = dict(summary)
     if target_obj is not None:
         metrics.update(scene_eval.summarize(
