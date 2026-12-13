@@ -112,8 +112,8 @@ To confirm on a GPU, run the two recorded failures both ways (about 5 minutes an
 each on a 4090):
 
 ```sh
-python scripts/task_bench.py --label floor "stand on your hind legs"
-REWARDSMITH_REWARD_FLOOR=0 python scripts/task_bench.py --label signed "stand on your hind legs"
+python scripts/dev/task_bench.py --label floor "stand on your hind legs"
+REWARDSMITH_REWARD_FLOOR=0 python scripts/dev/task_bench.py --label signed "stand on your hind legs"
 ```
 
 Pass if the signed run holds the pose (`front_off_held_s` of 2 s or more) or at least
@@ -124,12 +124,12 @@ the floor off. If they do get worse, keep the floor and rely on the new notes.
 
 Every candidate trains once, on seed 0, and the search ranks candidates on that one run.
 Nobody has measured how much two runs of the same reward differ, so a 0.6 m/s run
-beating a 0.5 m/s run may be luck. `scripts/seed_noise.py` trains one reward on N seeds
+beating a 0.5 m/s run may be luck. `scripts/dev/seed_noise.py` trains one reward on N seeds
 and prints the spread of every rollout metric; it runs on a laptop with `--preset smoke`.
 On a 4090, four 5M-step seeds take about 8 minutes (about $0.10):
 
 ```sh
-python scripts/seed_noise.py examples/rewards/push_to_zone.py \
+python scripts/dev/seed_noise.py examples/rewards/push_to_zone.py \
     --scene examples/scenes/ball_to_zone.json --preset round --timesteps 5000000 --seeds 4
 ```
 

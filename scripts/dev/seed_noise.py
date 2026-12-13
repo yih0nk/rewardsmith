@@ -5,8 +5,8 @@ trains the same reward on N seeds and prints each run's rollout metrics, their s
 that spread compares with a threshold you care about, so you can tell whether "0.6 m/s beat
 0.5 m/s" means the reward was better or the seed was.
 
-    .venv/bin/python scripts/seed_noise.py examples/rewards/walk_backwards.py --preset smoke --seeds 2
-    .venv/bin/python scripts/seed_noise.py examples/rewards/push_to_zone.py \
+    .venv/bin/python scripts/dev/seed_noise.py examples/rewards/walk_backwards.py --preset smoke --seeds 2
+    .venv/bin/python scripts/dev/seed_noise.py examples/rewards/push_to_zone.py \
         --scene examples/scenes/ball_to_zone.json --preset round --timesteps 5000000 --seeds 4
 
 On an RTX 4090 a 5M-step run is about 2 minutes, so 4 seeds is about 8 minutes (about $0.10).

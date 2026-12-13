@@ -1,6 +1,6 @@
 """Report what each turn of a conversation made the user wait for, from REWARDSMITH_HOME's db.
 
-    python scripts/turn_timings.py [request ids...]   # default: every request, oldest first
+    python scripts/dev/turn_timings.py [request ids...]   # default: every request, oldest first
 
 Times count from when the worker started the turn (its "mode" event; else its first stage),
 so time spent queued behind other work isn't counted. First video is the first candidate's

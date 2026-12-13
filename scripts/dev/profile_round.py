@@ -1,6 +1,6 @@
 """Time one search round end to end, stage by stage.
 
-    REWARDSMITH_FAKE_SIM=0 REWARDSMITH_FAKE_LLM=0 python scripts/profile_round.py "walk backwards" --out prof.json
+    REWARDSMITH_FAKE_SIM=0 REWARDSMITH_FAKE_LLM=0 python scripts/dev/profile_round.py "walk backwards" --out prof.json
 
 Runs the real worker loop (run_request) for --rounds rounds, wrapping the writer,
 editor, critic and simulator so every call is timed, and polling each

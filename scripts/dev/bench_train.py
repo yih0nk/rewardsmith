@@ -1,6 +1,6 @@
 """Time training alone (no Claude): run fixed reward files side by side, like one round does.
 
-    python scripts/bench_train.py examples/rewards/*.py --copies 1 --preset round --out bench.json
+    python scripts/dev/bench_train.py examples/rewards/*.py --copies 1 --preset round --out bench.json
 
 Prints, per job, when each progress stage started and the final metrics, so a
 settings change can be checked for both speed and quality.
