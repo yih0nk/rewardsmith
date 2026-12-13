@@ -11,12 +11,14 @@ from types import SimpleNamespace
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 
+import numpy as np
+
 from .base import Cull, Job, OnDone, RunResult, SimulatorBase, Stopped, run_sequentially
 from .bodies import DEFAULT_BODY, get_body
 from .go1_spec import describe
 from .progress import ProgressWriter
 from .scene import EMPTY, SceneSpec
-from . import outcomes
+from . import outcomes, xray
 
 FAKE_TOTAL_STEPS = 10_000_000  # the "round" preset's num_timesteps
 FAKE_EVALS = 20
@@ -78,6 +80,7 @@ class FakeSimulator(SimulatorBase):
         curve = [round(quality * (i + 1) / FAKE_EVALS, 2) for i in range(FAKE_EVALS)]
         terms = _fake_terms(source)
         _write_fake_progress(out_dir, curve, terms)
+        _write_fake_xray(out_dir, terms)
         return RunResult(
             metrics={
                 "fake_quality": quality,
@@ -213,6 +216,22 @@ def _fake_terms(source: str) -> dict[str, float]:
         h = int(hashlib.sha256(f"{name}:{source}".encode()).hexdigest()[:8], 16)
         out[f"term_{name}"] = round((h % 300 - 100) / 100, 3)
     return out
+
+
+FAKE_XRAY_STEPS, FAKE_DT = 500, 0.02
+
+
+def _write_fake_xray(out_dir: Path, terms: dict[str, float]) -> None:
+    """An xray.json shaped like a real one: each term wavers around its fake total, so the
+    board's x-ray has data offline. Not a simulation of anything."""
+    t = np.arange(FAKE_XRAY_STEPS) * FAKE_DT
+    names = [k[len("term_"):] for k in terms]
+    per_step = np.stack([
+        value / (FAKE_XRAY_STEPS * FAKE_DT) * (1 + 0.6 * np.sin(2 * np.pi * (0.3 + 0.2 * j) * t + j))
+        for j, value in enumerate(terms.values())
+    ], axis=1) if names else np.zeros((FAKE_XRAY_STEPS, 0))
+    paid = np.clip(per_step.sum(axis=1) * FAKE_DT, 0.0, None)
+    xray.write(out_dir, names, per_step, paid, FAKE_DT, floor=True)
 
 
 def _term_names(source: str) -> list[str]:

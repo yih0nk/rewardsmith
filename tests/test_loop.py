@@ -557,3 +557,13 @@ def test_continuing_rounds_can_be_switched_off(tmp_path):
     db.create_request(conn, "walk backwards")
     run_request(conn, s, db.claim_next_request(conn), FakeWriter(), FakeEditor(), FakeCritic(), Recording())
     assert all(len(job) == 2 for jobs in seen for job in jobs)
+
+
+def test_fake_runs_write_an_xray_with_the_rewards_terms(tmp_path):
+    from rewardsmith.sim import xray
+
+    source = 'def reward(state, action, prev_action):\n    return {"speed": 1.0, "upright": 0.5}\n'
+    FakeSimulator().run(source, tmp_path)
+    data = xray.read(tmp_path)
+    assert set(data["terms"]) == {"speed", "upright"} and data["floor"] is True
+    assert len(data["paid"]) == 500 and min(data["paid"]) >= 0
