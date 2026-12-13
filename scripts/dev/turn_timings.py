@@ -1,6 +1,6 @@
 """Report what each turn of a conversation made the user wait for, from REWARDSMITH_HOME's db.
 
-    python scripts/turn_timings.py [request ids...]   # default: every request, oldest first
+    python scripts/dev/turn_timings.py [request ids...]   # default: every request, oldest first
 
 Times count from when the worker started the turn (its "mode" event; else its first stage),
 so time spent queued behind other work isn't counted. First video is the first candidate's
@@ -47,7 +47,9 @@ def main() -> None:
             gate = [x for x in req["stages"] if x["name"] == "compiling" and x["round_n"] == rnd["n"]]
             if not runs or not train_stage:
                 continue
-            span = lambda xs: sum((x["ended_at"] or x["started_at"]) - x["started_at"] for x in xs)
+            def span(xs):
+                return sum((x["ended_at"] or x["started_at"]) - x["started_at"] for x in xs)
+
             compile_s = max(m["compile_s"] for m in runs)
             train_s = max(m["train_s"] for m in runs)
             last_judged = max((x["ended_at"] or 0) for x in judging) if judging else None
@@ -58,7 +60,9 @@ def main() -> None:
                 f"critic after last video {(last_judged - train_stage[-1]['ended_at']) if last_judged else 0:.0f} s"
             )
         end = max([e["created_at"] for e in req["events"] if e["kind"] in ("done", "error")] or [None]) or None
-        fmt = lambda t: f"{t - start:.0f} s" if t else "-"
+        def fmt(t, start=start):
+            return f"{t - start:.0f} s" if t else "-"
+
         print(
             f"{rid} turn {req.get('turn') or 1} {req.get('mode') or 'effort'} {req.get('model') or ''}: "
             f"first video {fmt(min(videos, default=None))}, first score {fmt(min(scores, default=None))}, "

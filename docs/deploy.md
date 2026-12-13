@@ -49,13 +49,9 @@ It must end with `jax backend: gpu`. It also runs `scripts/fetch_menagerie.sh`, 
 
 ## 4. Pretrained walkers
 
-```bash
-bash scripts/fetch_walkers.sh
-```
-
-Copies `assets/walkers/{go1_walker,g1_walker}/params.pkl` (in git, checksummed) to
-`/workspace/pretrained/<name>/params.pkl`, where the Go1 and G1 bodies read them. If it reports a checksum
-failure, retrain instead (commands at the top of the script; Go1 ~5.5 min, G1 ~17 min on a 4090).
+Nothing to do: the Go1 and G1 walkers are checked in under `assets/walkers/` and the bodies read them
+from there. To retrain one (Go1 ~5.5 min, G1 ~17 min on a 4090), see the top of `scripts/train_walker.py`
+and point `REWARDSMITH_WALKER` or `REWARDSMITH_G1_WALKER` at the new `params.pkl`.
 
 ## 5. Build the board
 

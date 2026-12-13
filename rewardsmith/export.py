@@ -30,8 +30,8 @@ from typing import IO, Any
 
 from .sim import checkpoints, progress
 
-# The walker steer-mode candidates command. Matches sim/playground.py's default (which imports jax).
-DEFAULT_WALKER = "/workspace/pretrained/go1_walker/params.pkl"
+# The walker steer-mode candidates command: the copy checked into assets/walkers (same as sim/bodies/go1.py).
+DEFAULT_WALKER = str(Path(__file__).resolve().parents[1] / "assets" / "walkers" / "go1_walker" / "params.pkl")
 
 # Playground's Go1 joystick network (locomotion_params.brax_ppo_config(go1.BASE_ENV).network_factory),
 # which train.ppo_kwargs trains every candidate with. tests/test_export.py checks they still match.

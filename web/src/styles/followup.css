@@ -248,3 +248,32 @@
     line-height: 18px;
   }
 }
+
+/* Edit a candidate's reward and train it as a follow-up (RewardEditor). */
+.edit-reward::before {
+  content: "✎ ";
+  content: "✎ " / "";
+}
+.refine.plain::before {
+  content: none;
+}
+.reward-editor {
+  display: grid;
+  gap: var(--dp-spacing-inset);
+}
+.reward-editor textarea {
+  width: 100%;
+  resize: vertical;
+  border: var(--dp-border-hairline) solid var(--dp-color-rule);
+  background: var(--dp-color-ground);
+  font-family: inherit;
+  white-space: pre;
+}
+.reward-editor textarea:focus {
+  outline: var(--dp-border-hairline) solid var(--dp-color-emphasis);
+}
+.reward-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dp-spacing-inset);
+}

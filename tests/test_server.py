@@ -199,6 +199,22 @@ def test_request_detail_attaches_live_progress(tmp_path, monkeypatch):
     assert (p["stage"], p["steps"], p["total_steps"], p["fraction"]) == ("training", 250, 1000, 0.25)
     assert p["curve"] == [{"steps": 250, "wall_s": 31.0, "episode_reward": 1.5, "terms": {"task": 1.2}}]
     assert by_id[waiting]["progress"] is None
+    assert by_id[training]["xray_path"] is None  # nothing filmed yet
+
+
+def test_a_filmed_candidate_links_its_xray(tmp_path, monkeypatch):
+    from rewardsmith.sim import xray
+
+    client = _client(tmp_path, monkeypatch)
+    conn = db.connect(tmp_path / "rewardsmith.db")
+    rid = db.create_request(conn, "walk backwards")
+    cid = db.add_candidate(conn, db.add_round(conn, rid, 1), 0, "def reward(state, action, prev_action): ...")
+    xray.write(tmp_path / "artifacts" / rid / "r1c0", ["task"], [[0.5], [-0.25]], [0.01, 0.0], 0.02, floor=True)
+
+    [cand] = client.get(f"/api/requests/{rid}").json()["rounds"][0]["candidates"]
+    assert cand["id"] == cid and cand["xray_path"] == f"{rid}/r1c0/xray.json"
+    data = client.get(f"/artifacts/{cand['xray_path']}").json()
+    assert data == {"dt": 0.02, "terms": {"task": [0.5, -0.25]}, "paid": [0.01, 0.0], "floor": True}
 
 
 def test_request_with_a_scene(tmp_path, monkeypatch):
@@ -265,3 +281,19 @@ def test_pause_resume_cancel_endpoints(tmp_path, monkeypatch):
 
     assert client.post("/api/requests/missing/cancel").status_code == 404
     assert client.post(f"/api/requests/{rid}/explode").status_code == 404
+
+
+def test_the_board_page_is_rechecked_but_its_scripts_can_be_cached(tmp_path, monkeypatch):
+    from fastapi import FastAPI
+
+    _client(tmp_path, monkeypatch)
+    import rewardsmith.server as server
+
+    (tmp_path / "dist" / "assets").mkdir(parents=True)
+    (tmp_path / "dist" / "index.html").write_text("<!doctype html>")
+    (tmp_path / "dist" / "assets" / "index-abc.js").write_text("1")
+    app = FastAPI()
+    app.mount("/", server._Board(directory=tmp_path / "dist", html=True))
+    client = TestClient(app)
+    assert client.get("/").headers["cache-control"] == "no-cache"
+    assert "cache-control" not in client.get("/assets/index-abc.js").headers

@@ -1,22 +1,25 @@
 """HTTP API and static hosting for the board.
 
-On Runpod, expose port 8000; the pod's proxy URL is the board link judges open.
+On Runpod, expose port 8000; the pod's proxy URL is the board's address.
 """
 
+import ast
 from collections.abc import Iterator
 from pathlib import Path
 import sqlite3
 import tempfile
 import time
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from . import config, db, export, modes
-from .sim import bodies, progress, scene
+from .loop.turns import OWN_NOTE
+from .sim import bodies, progress, scene, xray
+from .sim.replay import REPLAY_FILE
 
 config.load_dotenv()  # here, not in main(): the console script imports this module first
 settings = config.load()
@@ -73,7 +76,7 @@ class NewTurn(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     # The user's note: "get behind the ball first", "lift your feet higher". Empty = keep going.
-    text: str = Field(default="Keep going", max_length=300)
+    text: str = Field(default="", max_length=300)
     # The candidate to refine. Omit it for the conversation's best when the turn starts.
     target_candidate_id: int | None = None
     coach: str | None = Field(default=None, pattern=r"^(off|claude-[a-z0-9-]+)$")
@@ -81,15 +84,27 @@ class NewTurn(BaseModel):
     mode: str | None = Field(default=None, pattern=f"^({modes.INSTANT}|{modes.EFFORT})$")
     model: str | None = Field(default=None, pattern="^(" + "|".join(modes.MODELS) + ")$")
     training_steps: int | None = Field(default=None, strict=True, ge=modes.MIN_TRAINING_STEPS, le=modes.MAX_TRAINING_STEPS)
+    # The user's own edit of the target's reward. The turn's first round trains it as is (the gate may
+    # still fix an error it finds), then later rounds revise it like any candidate. Needs target_candidate_id.
+    own_reward: Annotated[str, StringConstraints(strip_whitespace=False)] | None = Field(  # code: keep its whitespace
+        default=None, min_length=1, max_length=20_000)
 
 
 @app.post("/api/conversations/{conversation_id}/turns", status_code=201)
 def add_turn(conversation_id: str, body: NewTurn, conn: sqlite3.Connection = Depends(get_conn)) -> dict:
     """A follow-up: refine one of the conversation's candidates. It queues like any request."""
+    if body.own_reward is not None:
+        if body.target_candidate_id is None:
+            raise HTTPException(status_code=422, detail="An edited reward needs the candidate it edits (target_candidate_id)")
+        try:
+            ast.parse(body.own_reward)
+        except SyntaxError as exc:
+            raise HTTPException(status_code=422, detail=f"Your reward isn't valid Python: line {exc.lineno}: {exc.msg}") from exc
+    text = body.text or (OWN_NOTE if body.own_reward is not None else "Keep going")
     try:
         rid = db.add_turn(
-            conn, conversation_id, body.text or "Keep going", body.target_candidate_id, body.coach,
-            body.mode or modes.DEFAULT_FOLLOWUP_MODE, body.model, body.training_steps,
+            conn, conversation_id, text, body.target_candidate_id, body.coach,
+            body.mode or modes.DEFAULT_FOLLOWUP_MODE, body.model, body.training_steps, body.own_reward,
         )
     except db.NotInConversation as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -145,6 +160,10 @@ def get_request(rid: str, conn: sqlite3.Connection = Depends(get_conn)) -> dict:
             cand["progress"] = progress.read_progress(out_dir)
             cand["exportable"] = export.policy_file(out_dir) is not None  # GET /api/candidates/{id}/export
             cand["robustness"] = robustness_summary(cand.get("metrics"))
+            # The filmed rollout's per-step reward terms (sim/xray.py) and body poses (sim/replay.py).
+            for key, name in (("xray_path", xray.XRAY_FILE), ("replay_path", REPLAY_FILE)):
+                found = out_dir / name
+                cand[key] = str(found.relative_to(settings.artifacts_dir)) if found.is_file() else None
     return req
 
 
@@ -228,9 +247,20 @@ def health() -> dict:
 
 app.mount("/artifacts", StaticFiles(directory=settings.artifacts_dir), name="artifacts")
 
+class _Board(StaticFiles):
+    """The built board. The page itself is always rechecked, so a rebuild shows up on reload;
+    its hashed scripts can be cached."""
+
+    def file_response(self, full_path, *args, **kwargs):
+        response = super().file_response(full_path, *args, **kwargs)
+        if str(full_path).endswith(".html"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 _web_dist = Path(__file__).resolve().parent.parent / "web" / "dist"
 if _web_dist.exists():
-    app.mount("/", StaticFiles(directory=_web_dist, html=True), name="web")
+    app.mount("/", _Board(directory=_web_dist, html=True), name="web")
 
 
 def main() -> None:

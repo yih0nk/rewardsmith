@@ -11,8 +11,7 @@ candidate, within the guard rails:
 - with stops=False (the default in the worker), never at all: the coach only advises,
 - every decision, acted on or not, is reported with its reason.
 
-LiveCoach is the cull run_many polls (see sim.base.Cull). With successive halving on,
-it wraps the Halving cull: halving decides first, the coach then looks at the rest.
+LiveCoach is the cull run_many polls (see sim.base.Cull).
 """
 
 import logging
@@ -23,7 +22,6 @@ from pathlib import Path
 from typing import Any
 
 from .agents.base import Coach, Observation
-from .sim.base import Cull
 from .sim.progress import point_metrics, read_progress
 
 log = logging.getLogger("rewardsmith.coaching")
@@ -61,7 +59,6 @@ class LiveCoach:
         jobs: Sequence[tuple[str, Path]],
         *,
         spec: list[dict[str, Any]] | None = None,
-        halving: Cull | None = None,
         on_note: OnNote | None = None,
         on_stop: OnStop | None = None,
         min_eval: int = MIN_EVAL,
@@ -72,7 +69,6 @@ class LiveCoach:
         self.coach, self.request, self.spec = coach, request, spec
         self.sources = [src for src, _ in jobs]
         self.out_dirs = [out_dir for _, out_dir in jobs]
-        self.halving = halving
         self.on_note = on_note or (lambda call, action: None)
         self.on_stop = on_stop or (lambda idx, call, metrics: None)
         self.min_eval = min_eval
@@ -88,13 +84,12 @@ class LiveCoach:
     @property
     def finished(self) -> bool:
         """Nothing left to decide: for simulators that poll the cull until it is (FakeSimulator)."""
-        halving_done = self.halving is None or getattr(self.halving, "finished", True)
-        return self._polled and halving_done and not self._pending
+        return self._polled and not self._pending
 
     def __call__(self, running: set[int]) -> dict[int, str]:
         self._polled = True
-        stop = dict(self.halving(running)) if self.halving else {}
-        alive = set(running) - set(stop)
+        stop: dict[int, str] = {}
+        alive = set(running)
         for idx, reason in self._settle(alive).items():
             stop[idx] = reason
             alive.discard(idx)

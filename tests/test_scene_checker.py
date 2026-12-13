@@ -87,7 +87,7 @@ class HighCritic:
 
 def run(tmp_path, metrics, text="walk to the red ball", checker_=None):
     class MeasuredSimulator(FakeSimulator):
-        def run_many(self, jobs, scene=None, cull=None):
+        def run_many(self, jobs, scene=None, cull=None, on_done=None):
             return [RunResult(metrics=m) for m in metrics[:len(jobs)]]
     settings = replace(config.load(), db_path=tmp_path / "test.db", artifacts_dir=tmp_path / "artifacts",
                        max_rounds=2, min_rounds=1, candidates_per_round=len(metrics), success_score=8)
@@ -199,7 +199,7 @@ def test_advanced_success_spec_is_installed_before_training(tmp_path):
         def set_evaluation_spec(self, spec):
             self.installed = spec
             super().set_evaluation_spec(spec)
-        def run_many(self, jobs, scene=None, cull=None):
+        def run_many(self, jobs, scene=None, cull=None, on_done=None):
             assert self.installed[0]["metric"] == "push:box:zone"
             return [RunResult(metrics={"push:box:zone": 0.9, "scene_fell": 0.0}) for _ in jobs]
     settings = replace(config.load(), db_path=tmp_path / "push.db", artifacts_dir=tmp_path / "artifacts",
@@ -235,7 +235,6 @@ def test_real_checker_can_return_a_concrete_push_plan(monkeypatch):
 
 def test_checker_runs_while_the_writer_writes_and_settles_before_training(tmp_path):
     import threading
-    from dataclasses import replace
 
     from rewardsmith import config, db
     from rewardsmith.agents.fake import FakeCritic, FakeEditor, FakeWriter
@@ -261,7 +260,7 @@ def test_checker_runs_while_the_writer_writes_and_settles_before_training(tmp_pa
             return super().write(request, env_doc, k, **kw)
 
     class Recording(FakeSimulator):
-        def run_many(self, jobs, scene=None, cull=None):
+        def run_many(self, jobs, scene=None, cull=None, on_done=None):
             self.spec_at_training = self.evaluation_spec
             return super().run_many(jobs, scene, cull)
 

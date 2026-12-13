@@ -112,8 +112,8 @@ To confirm on a GPU, run the two recorded failures both ways (about 5 minutes an
 each on a 4090):
 
 ```sh
-python scripts/task_bench.py --label floor "stand on your hind legs"
-REWARDSMITH_REWARD_FLOOR=0 python scripts/task_bench.py --label signed "stand on your hind legs"
+python scripts/dev/task_bench.py --label floor "stand on your hind legs"
+REWARDSMITH_REWARD_FLOOR=0 python scripts/dev/task_bench.py --label signed "stand on your hind legs"
 ```
 
 Pass if the signed run holds the pose (`front_off_held_s` of 2 s or more) or at least
@@ -124,12 +124,12 @@ the floor off. If they do get worse, keep the floor and rely on the new notes.
 
 Every candidate trains once, on seed 0, and the search ranks candidates on that one run.
 Nobody has measured how much two runs of the same reward differ, so a 0.6 m/s run
-beating a 0.5 m/s run may be luck. `scripts/seed_noise.py` trains one reward on N seeds
+beating a 0.5 m/s run may be luck. `scripts/dev/seed_noise.py` trains one reward on N seeds
 and prints the spread of every rollout metric; it runs on a laptop with `--preset smoke`.
 On a 4090, four 5M-step seeds take about 8 minutes (about $0.10):
 
 ```sh
-python scripts/seed_noise.py examples/rewards/push_to_zone.py \
+python scripts/dev/seed_noise.py examples/rewards/push_to_zone.py \
     --scene examples/scenes/ball_to_zone.json --preset round --timesteps 5000000 --seeds 4
 ```
 
@@ -152,13 +152,11 @@ train two rewards on two seeds each instead of four rewards on one.
 - The live coach still only advises (`REWARDSMITH_COACH_STOPS=0`). It made 91 notes and
   no stops at the hackathon. Its rewrite advice is now kept (`coach_fix` events) and given
   to the editor on the next round or follow-up.
-- Successive halving (`REWARDSMITH_HALVING`) and the Droid editor
-  (`REWARDSMITH_EDITOR=droid`) are not reachable from Instant or Effort mode.
 
 ## 8. Smaller things
 
 - The benchmark's `limp` behavior needs a per-foot contact metric and is skipped.
 - `spin_in_place` is unstable across identical training runs (see the regression suite
-  notes in the README), so it only warns.
+  notes in docs/benchmark.md), so it only warns.
 - Fake mode synthesizes metrics from a hash of the reward's source. It exercises the
   loop and the board, and says nothing about what a robot would learn.

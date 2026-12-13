@@ -78,7 +78,7 @@ real request exercising the PR's change. No before/after tables, no multi-run be
   inside `make_env()` / `randomizer()` (see `bodies/go1.py`).
 - A body is a plain class instance; `Body` is a `runtime_checkable` Protocol, so
   `isinstance(b, Body)` checks the attributes exist. `skill_checkpoint` may be a property
-  (the Go1's reads `REWARDSMITH_WALKER`, default `/workspace/pretrained/go1_walker/params.pkl`).
+  (the Go1's reads `REWARDSMITH_WALKER`, default `assets/walkers/go1_walker/params.pkl`).
 - `make_env(..., mode="steer")` drives the skill controller with `skill_checkpoint` unless
   `options["walker"]` names another checkpoint. Extra keyword `options` are body-specific
   (the Go1 takes `stock_profile`, `stock_weight`, `walker`). The simulator passes the env options
@@ -138,7 +138,7 @@ returns is used by the gate, trainer, evaluator, renderer and robustness rollout
 - Steer mode: action in [-1, 1]^3 scaled to Playground's G1 ranges (1.0 m/s forward, 0.5 m/s sideways,
   1.0 rad/s turn), eased 20% per step; the walker's command lives at `state[9:12]` of its 103-wide
   observation (not the end, unlike the Go1). The walker's gait clock keeps running, so command 0 steps in place.
-- Walker: `scripts/train_walker.py --env g1 --out /workspace/pretrained/g1_walker` (`REWARDSMITH_G1_WALKER`
+- Walker: `scripts/train_walker.py --env g1 --out out/g1_walker` (`REWARDSMITH_G1_WALKER`
   overrides the path). `docs/warm-start.md` has its training time and tracking.
 - Metrics: `G1Env.pose_metrics` (via `sim/pose.py`) returns `g1_spec.POSE_METRICS`: single_support,
   double_support, flight, flight_held_s, step_count, pitch_deg, abs_roll_deg (torso).

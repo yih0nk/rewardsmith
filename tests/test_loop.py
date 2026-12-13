@@ -63,7 +63,7 @@ def test_runs_min_rounds_even_when_round_one_succeeds(tmp_path):
 
 def test_gate_failure_is_recorded(tmp_path):
     class BrokenWriter(FakeWriter):
-        def write(self, request, env_doc, k):
+        def write(self, request, env_doc, k, on_idea=None):
             return ["def nope(:"] * k
 
     s = _settings(tmp_path)
@@ -103,7 +103,7 @@ def test_candidates_are_marked_training_before_results_come_back(tmp_path):
     seen: list[set[str]] = []
 
     class WatchingSimulator(FakeSimulator):
-        def run_many(self, jobs, scene=None):
+        def run_many(self, jobs, scene=None, cull=None, on_done=None):
             cands = db.get_request(conn, rid)["rounds"][-1]["candidates"]
             seen.append({c["status"] for c in cands})
             return super().run_many(jobs)
@@ -148,7 +148,7 @@ def test_gates_and_critic_calls_run_concurrently(tmp_path):
                 return super().gate(source, scene)
 
     class SlowCritic(FakeCritic):
-        def review(self, request, result):
+        def review(self, request, result, check=None):
             with reviews:
                 return super().review(request, result)
 
@@ -169,7 +169,7 @@ def test_later_rounds_revise_the_top_two_candidates(tmp_path):
     calls: list[tuple[str, int]] = []
 
     class RecordingEditor(FakeEditor):
-        def revise(self, request, env_doc, best_source, critique, metrics, k):
+        def revise(self, request, env_doc, best_source, critique, metrics, k, **_):
             calls.append((best_source, k))
             return super().revise(request, env_doc, best_source, critique, metrics, k)
 
@@ -187,7 +187,7 @@ def test_carry_top_one_revises_only_the_best(tmp_path):
     calls: list[int] = []
 
     class RecordingEditor(FakeEditor):
-        def revise(self, request, env_doc, best_source, critique, metrics, k):
+        def revise(self, request, env_doc, best_source, critique, metrics, k, **_):
             calls.append(k)
             return super().revise(request, env_doc, best_source, critique, metrics, k)
 
@@ -214,7 +214,7 @@ def test_a_critic_failure_loses_one_candidate_not_the_run(tmp_path):
     first_velocity = [None]
 
     class RememberingSimulator(FakeSimulator):
-        def run_many(self, jobs, scene=None, cull=None):
+        def run_many(self, jobs, scene=None, cull=None, on_done=None):
             results = super().run_many(jobs, scene, cull)
             if first_velocity[0] is None:
                 first_velocity[0] = results[0].metrics["forward_velocity"]
@@ -249,7 +249,7 @@ def test_an_editor_failure_keeps_the_rounds_that_worked(tmp_path):
 
 def test_a_first_round_writer_failure_still_fails_the_request(tmp_path):
     class BrokenWriter(FakeWriter):
-        def write(self, request, env_doc, k):
+        def write(self, request, env_doc, k, on_idea=None):
             raise ConnectionError("API unreachable")
 
     s, conn, req = _start(tmp_path)
@@ -263,7 +263,7 @@ def test_a_first_round_writer_failure_still_fails_the_request(tmp_path):
 
 def test_a_failed_fix_marks_only_that_candidate(tmp_path):
     class BadThenBrokenFix(FakeWriter):
-        def write(self, request, env_doc, k):
+        def write(self, request, env_doc, k, on_idea=None):
             good = super().write(request, env_doc, k)
             return ["def nope(:"] + good[1:]
 
@@ -339,13 +339,13 @@ def test_unused_warm_pool_closes_on_early_exit(tmp_path, failure):
             return "invalid" if failure == "gates" else super().gate(source, scene)
 
     class Writer(FakeWriter):
-        def write(self, *args):
+        def write(self, *args, **_):
             if failure == "writer":
                 raise ConnectionError("writer down")
             return super().write(*args)
 
     class Editor(FakeEditor):
-        def revise(self, *args):
+        def revise(self, *args, **_):
             if failure == "editor":
                 raise ConnectionError("editor down")
             return super().revise(*args)
@@ -365,11 +365,11 @@ def test_ideas_and_reward_hacking_verdicts_are_stored(tmp_path):
     from rewardsmith.agents.editor import unified_diff
 
     class IdeaWriter(FakeWriter):
-        def write(self, request, env_doc, k):
+        def write(self, request, env_doc, k, on_idea=None):
             return [Draft(src, idea=f"draft idea {i}") for i, src in enumerate(super().write(request, env_doc, k))]
 
     class IdeaEditor(FakeEditor):
-        def revise(self, request, env_doc, best_source, critique, metrics, k):
+        def revise(self, request, env_doc, best_source, critique, metrics, k, **_):
             out = []
             for i in range(k):
                 new = best_source + f"# revision {i}\n"
@@ -377,7 +377,7 @@ def test_ideas_and_reward_hacking_verdicts_are_stored(tmp_path):
             return out
 
     class SuspiciousCritic(FakeCritic):
-        def review(self, request, result):
+        def review(self, request, result, check=None):
             return Review(score=5.0, critique="Reward hacking suspected. It vibrates.", reward_hacking=True)
 
     s = replace(_settings(tmp_path), max_rounds=2)
@@ -428,7 +428,7 @@ def test_editors_that_take_history_see_every_earlier_attempt(tmp_path):
         def __init__(self):
             self.histories = []
 
-        def revise(self, request, env_doc, best_source, critique, metrics, k, history=()):
+        def revise(self, request, env_doc, best_source, critique, metrics, k, history=(), **_):
             self.histories.append(list(history))
             return super().revise(request, env_doc, best_source, critique, metrics, k)
 
@@ -448,7 +448,7 @@ def test_editors_that_take_history_see_every_earlier_attempt(tmp_path):
 
 def test_a_revision_fixed_by_the_gate_gets_a_fresh_diff(tmp_path):
     class BreakingEditor(FakeEditor):
-        def revise(self, request, env_doc, best_source, critique, metrics, k):
+        def revise(self, request, env_doc, best_source, critique, metrics, k, **_):
             new = best_source + "BROKEN\n"
             return [(new, "stale diff")] * k
 
@@ -470,46 +470,6 @@ def test_a_revision_fixed_by_the_gate_gets_a_fresh_diff(tmp_path):
     revised = db.get_request(conn, req["id"])["rounds"][1]["candidates"][0]
     assert revised["status"] == "scored"
     assert "+# fixed" in revised["diff"] and "BROKEN" not in revised["diff"]
-
-
-def test_droid_editor_workspace_and_readback(tmp_path):
-    from rewardsmith.agents.editor import DroidEditor
-
-    class StubDroid(DroidEditor):
-        """Stands in for the droid subprocess: edits two of three files like Droid would."""
-
-        def _run(self, prompt, cwd):
-            self.seen = sorted(p.name for p in cwd.iterdir())
-            self.prompt = prompt
-            for i in (0, 2):
-                path = cwd / f"candidate_{i}.py"
-                path.write_text(path.read_text() + f"# droid fix {i}\n")
-            return ["idea zero", "idea one", "idea two"]
-
-    best = FakeWriter().write("walk backwards", "", 1)[0]
-    editor = StubDroid(tmp_path / "droid")
-
-    drafts = editor.revise("walk backwards", "env notes", best, "it walked forwards", {"forward_velocity": 0.4}, 3)
-
-    assert editor.seen == [
-        "candidate_0.py", "candidate_1.py", "candidate_2.py", "critique.md", "env.md", "history.md", "metrics.json"
-    ]
-    assert "walk backwards" in editor.prompt
-    assert [d.idea for d in drafts] == ["idea zero", "idea two"]  # candidate_1 was left unchanged
-    assert all(d.diff and "+# droid fix" in d.diff for d in drafts)
-
-
-def test_droid_editor_with_no_edits_fails(tmp_path):
-    import pytest
-
-    from rewardsmith.agents.editor import DroidEditor
-
-    class LazyDroid(DroidEditor):
-        def _run(self, prompt, cwd):
-            return []
-
-    with pytest.raises(RuntimeError, match="changed no candidate files"):
-        LazyDroid(tmp_path / "droid").revise("spin", "", "def reward(s, a, p):\n    return {}\n", "", {}, 2)
 
 
 def test_stages_record_server_side_start_and_end_times(tmp_path):
@@ -561,7 +521,7 @@ def test_later_rounds_train_on_from_their_parents_policy(tmp_path):
     seen: list[list] = []
 
     class Checkpointing(FakeSimulator):
-        def run_many(self, jobs, scene=None, cull=None):
+        def run_many(self, jobs, scene=None, cull=None, on_done=None):
             seen.append(jobs)
             results = super().run_many(jobs, scene, cull)
             for _, out_dir, *_ in jobs:  # the real simulator saves params at every eval
@@ -586,7 +546,7 @@ def test_continuing_rounds_can_be_switched_off(tmp_path):
     seen: list[list] = []
 
     class Recording(FakeSimulator):
-        def run_many(self, jobs, scene=None, cull=None):
+        def run_many(self, jobs, scene=None, cull=None, on_done=None):
             seen.append(jobs)
             for _, out_dir, *_ in jobs:
                 out_dir.mkdir(parents=True, exist_ok=True)
@@ -597,3 +557,13 @@ def test_continuing_rounds_can_be_switched_off(tmp_path):
     db.create_request(conn, "walk backwards")
     run_request(conn, s, db.claim_next_request(conn), FakeWriter(), FakeEditor(), FakeCritic(), Recording())
     assert all(len(job) == 2 for jobs in seen for job in jobs)
+
+
+def test_fake_runs_write_an_xray_with_the_rewards_terms(tmp_path):
+    from rewardsmith.sim import xray
+
+    source = 'def reward(state, action, prev_action):\n    return {"speed": 1.0, "upright": 0.5}\n'
+    FakeSimulator().run(source, tmp_path)
+    data = xray.read(tmp_path)
+    assert set(data["terms"]) == {"speed", "upright"} and data["floor"] is True
+    assert len(data["paid"]) == 500 and min(data["paid"]) >= 0

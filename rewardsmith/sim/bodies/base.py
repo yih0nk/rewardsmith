@@ -44,7 +44,7 @@ class Body(Protocol):
     # Base-skill controller the policy can drive instead of the joints (steer mode):
     # "walker" (velocity commands), "ee" (end-effector targets), or None.
     skill: str | None
-    skill_checkpoint: str | None  # the skill's pretrained params on the pod, or None
+    skill_checkpoint: str | None  # the skill's pretrained params, or None
     camera: dict[str, Any]  # render camera for the rollout video (see render.py)
 
     def make_env(

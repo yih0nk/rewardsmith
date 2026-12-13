@@ -79,7 +79,7 @@ def settings_for(settings: config.Settings, req: dict[str, Any]) -> config.Setti
     if req.get("model"):
         out = replace(out, model=req["model"])
     if mode.k is not None:
-        out = replace(out, candidates_per_round=mode.k, halving=())
+        out = replace(out, candidates_per_round=mode.k)
     if mode.max_rounds is not None:
         out = replace(out, max_rounds=mode.max_rounds)
     if mode.min_rounds is not None:

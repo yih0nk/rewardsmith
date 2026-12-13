@@ -2,12 +2,20 @@ import { useState } from "react";
 
 // The rollout in the stage. Until its first frame arrives the well says so, rather
 // than sitting as an empty black box.
-export default function RolloutVideo({ src }: { src: string }) {
+// onVideo hands the element to whatever follows playback (the reward x-ray).
+export default function RolloutVideo({
+  src,
+  onVideo,
+}: {
+  src: string;
+  onVideo?: (video: HTMLVideoElement | null) => void;
+}) {
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   return (
     <>
       <video
+        ref={onVideo}
         src={src}
         className={ready ? "ready" : ""}
         controls

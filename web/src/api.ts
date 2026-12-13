@@ -1,3 +1,4 @@
+import type { Scene } from "./scene";
 export type Status = "queued" | "running" | "paused" | "done" | "failed" | "cancelled";
 
 // Live training progress, written by the training process as it goes.
@@ -22,7 +23,7 @@ export interface Progress {
 }
 
 // written → training → trained → scored, or gate_failed / failed, or stopped
-// (successive halving cut it short mid-training: metrics but no video or score).
+// (the live coach cut it short mid-training: metrics but no video or score).
 export type CandidateStatus =
   | "written"
   | "gate_failed"
@@ -52,6 +53,10 @@ export interface Candidate {
   error: string | null;
   metrics: Record<string, unknown> | null;
   video_path: string | null;
+  // The filmed rollout's per-step reward terms (sim/xray.py), when the run wrote them.
+  xray_path?: string | null;
+  // The same rollout as body poses for the 3D replay (sim/replay.py).
+  replay_path?: string | null;
   score: number | null;
   critique: string | null;
   // 1 when the critic suspects reward hacking.
@@ -108,6 +113,8 @@ export interface RequestSummary {
   target_candidate_id?: number | null;
   // 1 when a follow-up's note changed the scene, so it trained from scratch.
   scene_changed?: number | null;
+  // The scene it trains in (sim/scene.py); null until the scene writer is done.
+  scene?: Scene | null;
   // The robot it trains (a body name from Health.bodies). null = Auto, until the worker picks one;
   // older servers leave it out (the Go1). body_reason: why Claude picked it, one line.
   body?: string | null;
@@ -256,11 +263,13 @@ export const createRequest = (text: string, options?: MessageOptions) =>
   }).then((r) => json<{ id: string; conversation_id?: string }>(r));
 
 // A follow-up turn. An empty text means "keep going"; no target = the task's best candidate.
+// ownReward: the user's edit of the target's reward, which the turn trains first as is.
 export const createFollowUp = (
   conversationId: string,
   text: string,
   options: MessageOptions,
   targetCandidateId?: number | null,
+  ownReward?: string,
 ) =>
   fetch(`/api/conversations/${encodeURIComponent(conversationId)}/turns`, {
     method: "POST",
@@ -269,6 +278,7 @@ export const createFollowUp = (
       text,
       ...options,
       ...(targetCandidateId != null ? { target_candidate_id: targetCandidateId } : {}),
+      ...(ownReward != null ? { own_reward: ownReward } : {}),
     }),
   }).then((r) => json<{ id: string; conversation_id: string }>(r));
 

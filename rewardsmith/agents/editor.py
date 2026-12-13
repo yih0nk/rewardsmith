@@ -1,26 +1,18 @@
-"""Reward revision between rounds.
-
-DroidEditor is the target (Factory prize): run when a round finishes, its
-workspace holds only that round's reward files, and every change is a diff.
-ClaudeEditor is the fallback (REWARDSMITH_EDITOR=claude, the default until
-Droid is tested on the pod).
-"""
+"""Reward revision between rounds: Claude rewrites the best rewards with the critique,
+the run's term curves and the runner-up beside them, and every change is a diff."""
 
 import difflib
 import json
 import logging
-import tempfile
-from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
+from collections.abc import Sequence
 
 import anthropic
-from pydantic import BaseModel
 
 from .base import Attempt, Draft, Rival
 from .claude import ask_json
 from .references import reference
 from .stream import IdeaStream, OnIdea
-from .robot import robot
 from .writer import WRITE_SCHEMA, system_for
 
 log = logging.getLogger("rewardsmith.editor")
@@ -115,88 +107,3 @@ class ClaudeEditor:
             on_text=IdeaStream(on_idea) if on_idea else None,
         )
         return [Draft(c["source"], unified_diff(best_source, c["source"]), c["idea"]) for c in out["candidates"]][:k]
-
-
-class DroidEditor:
-    """Factory Droid revises the best reward, locked to a fresh folder per round.
-
-    Each call builds a workspace holding only K copies of the best reward
-    (candidate_0.py ...), the critique, metrics, earlier attempts and the env
-    notes. Droid runs there at low autonomy: it may edit project files, and
-    anything more (shell commands, installs, network) has no permission handler,
-    so the SDK cancels it. We read back the candidate files and diff each one.
-    """
-
-    def __init__(self, workspace_root: Path, model: str | None = None, timeout: float = 900, body: str | None = None):
-        self.workspace_root, self.model, self.timeout, self.body = workspace_root, model, timeout, body
-
-    def revise(
-        self,
-        request: str,
-        env_doc: str,
-        best_source: str,
-        critique: str,
-        metrics: dict[str, Any],
-        k: int,
-        history: Sequence[Attempt] = (),
-    ) -> list[Draft]:
-        self.workspace_root.mkdir(parents=True, exist_ok=True)
-        ws = Path(tempfile.mkdtemp(prefix="round-", dir=self.workspace_root)).resolve()
-        names = [f"candidate_{i}.py" for i in range(k)]
-        for name in names:
-            (ws / name).write_text(best_source)
-        (ws / "critique.md").write_text(critique + "\n")
-        (ws / "metrics.json").write_text(json.dumps(metrics, indent=2) + "\n")
-        (ws / "history.md").write_text((format_history(history) or "No earlier attempts.") + "\n")
-        (ws / "env.md").write_text(env_doc + "\n")
-        before = {p.name for p in ws.iterdir()}
-
-        ideas = self._run(_droid_prompt(request, names, self.body), ws)
-
-        after = {p.name for p in ws.iterdir()}
-        if after - before:
-            log.info("droid created extra files in %s: %s", ws, sorted(after - before))
-        drafts = []
-        for i, name in enumerate(names):
-            new = (ws / name).read_text()
-            if new.strip() == best_source.strip():
-                continue  # Droid left this one alone
-            idea = ideas[i] if i < len(ideas) else ""
-            drafts.append(Draft(new, unified_diff(best_source, new), idea or None))
-        if not drafts:
-            raise RuntimeError(f"droid changed no candidate files in {ws}")
-        return drafts
-
-    def _run(self, prompt: str, cwd: Path) -> list[str]:
-        """Run Droid once in cwd and return one idea per candidate."""
-        import asyncio
-
-        from droid_sdk import Autonomy, SessionConfig, run
-
-        config = SessionConfig(autonomy=Autonomy.LOW, disabled_tools={"Execute"})
-        result = asyncio.run(
-            run(prompt, cwd=cwd, model=self.model, config=config, output=DroidIdeas, timeout=self.timeout)
-        )
-        if not result.success:
-            raise RuntimeError(f"droid run {result.subtype}: {result.error or result.text}")
-        return result.output.ideas if result.output else []
-
-
-class DroidIdeas(BaseModel):
-    ideas: list[str]
-
-
-def _droid_prompt(request: str, names: list[str], body: str | None = None) -> str:
-    files = ", ".join(names)
-    return (
-        f"The user wants a simulated {robot(body)} to: {request}\n\n"
-        f"{files} each hold the same reward function, the best one so far. A PPO policy was "
-        "trained on it; critique.md says what the robot did wrong after watching the video, "
-        "metrics.json has the rollout measurements, history.md lists earlier attempts and "
-        "env.md describes what reward() can read.\n\n"
-        f"Edit each of {files} to fix what the critique describes, with a different fix in "
-        "each file. Keep the signature reward(state, action, prev_action) -> dict of named "
-        "scalar terms, use only jax and jax.numpy, and use jnp.where instead of Python if on "
-        "traced values. Edit only those files; don't create or run anything.\n\n"
-        "Return ideas: one short sentence per file, in file order, saying what you changed and why."
-    )

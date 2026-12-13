@@ -112,7 +112,8 @@ ADDED_COLUMNS = {
                  # The robot (sim/bodies). Rows from before bodies read as the Go1; NULL on a new task = Auto,
                  # until the worker's body router picks one. body_reason: the router's one line on why.
                  "body": "TEXT DEFAULT 'go1'", "body_reason": "TEXT",
-                 "recorded": "TEXT"},  # set on a bundled sample run (samples.py): where it was recorded
+                 "recorded": "TEXT",
+                 "own_reward": "TEXT"},  # a follow-up's reward the user wrote: its first round trains just this  # set on a bundled sample run (samples.py): where it was recorded
     "candidates": {
         "flagged_at": "REAL",
         "flag_note": "TEXT",
@@ -207,10 +208,11 @@ class NotInConversation(ValueError):
 def add_turn(
     conn: sqlite3.Connection, conversation_id: str, text: str, target_candidate_id: int | None = None,
     coach: str | None = None, mode: str | None = None, model: str | None = None, training_steps: int | None = None,
+    own_reward: str | None = None,
 ) -> str:
     """A follow-up: a new request at the end of the conversation, on the conversation's body.
     target_candidate_id is the candidate to refine; None = the conversation's best when the
-    worker starts the turn."""
+    worker starts the turn. own_reward: the user's edit of the target's reward, trained as is."""
     conn.execute("BEGIN IMMEDIATE")  # two follow-ups sent at once must not get the same turn number
     try:
         last = conn.execute(
@@ -223,10 +225,10 @@ def add_turn(
         rid = uuid.uuid4().hex[:8]
         conn.execute(
             """INSERT INTO requests (id, text, created_at, coach, conversation_id, turn, mode, model, target_candidate_id,
-                                     training_steps, body)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                     training_steps, body, own_reward)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (rid, text, time.time(), coach, conversation_id, last + 1, mode, model, target_candidate_id, training_steps,
-             conversation_body(conn, conversation_id)),
+             conversation_body(conn, conversation_id), own_reward),
         )
         conn.execute("COMMIT")
     except Exception:

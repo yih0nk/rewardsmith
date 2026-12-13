@@ -11,8 +11,8 @@ Settings (env vars):
   REWARDSMITH_ROBUSTNESS  1 = score the policy on unseen robots, seeds and pushes (default 1)
   REWARDSMITH_XLA_AUTOTUNE  1 to keep XLA's GPU autotuner on (off by default, see below)
   REWARDSMITH_WARM_START  1 = build on the body's pretrained skill (default 1, when the file exists)
-  REWARDSMITH_WALKER      the Go1 walker checkpoint (default /workspace/pretrained/go1_walker/params.pkl;
-                          scripts/train_walker.py makes it); other bodies name theirs in skill_checkpoint
+  REWARDSMITH_WALKER      the Go1 walker checkpoint (default assets/walkers/go1_walker/params.pkl, checked in;
+                          scripts/train_walker.py retrains it); other bodies name theirs in skill_checkpoint
   REWARDSMITH_MODE        how a candidate uses the walker (default steer with a walker, off without):
                           steer = the policy outputs velocity commands to the frozen walker;
                           tune  = the policy is the walker's own network, fine-tuned on the reward;
@@ -45,9 +45,9 @@ os.environ.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
 if os.environ.get("REWARDSMITH_XLA_AUTOTUNE") != "1" and "xla_gpu_autotune_level" not in os.environ.get("XLA_FLAGS", ""):
     os.environ["XLA_FLAGS"] = f"{os.environ.get('XLA_FLAGS', '')} --xla_gpu_autotune_level=0".strip()
 
-from . import budget, evaluation, gate, go1, go1_spec, parallel, train  # noqa: E402
+from . import budget, evaluation, gate, go1, parallel, train  # noqa: E402
 from .bodies import DEFAULT_BODY, get_body  # noqa: E402
-from .base import Cull, Job, OnDone, RunResult, Stopped  # noqa: E402
+from .base import Cull, Job, OnDone, RunResult, SimulatorBase, Stopped  # noqa: E402
 from .progress import ProgressWriter  # noqa: E402
 from .scene import EMPTY, SceneSpec  # noqa: E402
 
@@ -76,7 +76,7 @@ def default_walker(body: str | None = None) -> str:
     return path
 
 
-class PlaygroundSimulator:
+class PlaygroundSimulator(SimulatorBase):
     def __init__(
         self,
         env_name: str | None = None,
@@ -197,7 +197,7 @@ class PlaygroundSimulator:
         body = get_body(self.body)
         env = body.make_env(source, impl=self.impl, scene=scene, behavior_metrics=self.behavior_metrics, **self.env_options)
         # Pushes are a training condition only: the video and metrics come from a push-free env.
-        # The training env keeps the behavior metrics too: halving ranks on the training curve.
+        # The training env keeps the behavior metrics too: the live coach reads them off the training curve.
         push_overrides = getattr(body, "push_overrides", None)
         train_env = (
             body.make_env(
@@ -310,10 +310,8 @@ class PlaygroundSimulator:
         on_done: OnDone | None = None,
     ) -> list[RunResult | Stopped | str]:
         pool, self._pool = self._pool, None
-        # Halving compares candidates at the same eval, so they all train at once.
+        # The live coach compares candidates at the same eval, so they all train at once.
         max_parallel = max(self.max_parallel, len(jobs)) if cull else self.max_parallel
-        if cull is not None and getattr(cull, "keep", None) and _flag("REWARDSMITH_SURVIVOR_STEPS", "1"):
-            jobs = self._stretch(jobs, cull.keep)
         try:
             return parallel.run_in_processes(
                 jobs, preset=self.preset, impl=self.impl, max_parallel=max_parallel, scene=scene, pool=pool,
@@ -324,20 +322,6 @@ class PlaygroundSimulator:
         finally:
             if pool:
                 pool.close()
-
-
-    def _stretch(self, jobs: list[Job], keep: list[int]) -> list[Job]:
-        """Give the steps halving culls to the survivors (search.survivor_stretch)."""
-        from ..search import survivor_stretch
-
-        kwargs = train.ppo_kwargs(self.preset, body=self.body)
-        stretch = survivor_stretch(len(jobs), keep, kwargs["num_evals"])
-        out: list[Job] = []
-        for source, out_dir, *rest in jobs:
-            start = dict(rest[0]) if rest else {}
-            start["steps"] = round((start.get("steps") or self.steps or kwargs["num_timesteps"]) * stretch)
-            out.append((source, out_dir, start))
-        return out
 
 
 def _flag(name: str, default: str = "0") -> bool:

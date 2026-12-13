@@ -1,6 +1,6 @@
 """Time a real request end to end and report what the user waits for.
 
-    REWARDSMITH_FAKE_SIM=0 REWARDSMITH_FAKE_LLM=0 python scripts/time_rounds.py "walk backwards" \
+    REWARDSMITH_FAKE_SIM=0 REWARDSMITH_FAKE_LLM=0 python scripts/dev/time_rounds.py "walk backwards" \
         --rounds 2 --coach claude-haiku-5-5 --out walk_coach.json
 
 Runs the worker loop (run_request) on a fresh request in REWARDSMITH_HOME's database

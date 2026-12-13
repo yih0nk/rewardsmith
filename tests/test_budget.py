@@ -1,4 +1,3 @@
-from rewardsmith.search import survivor_stretch
 from rewardsmith.sim import budget
 from rewardsmith.sim import scene as scene_mod
 
@@ -28,12 +27,6 @@ def test_poses_drop_the_level_body_terms():
         assert budget.plan(text, scene_mod.EMPTY).family == "pose", text
     for text in ("walk backwards", "spin in place", "trot forward", "push the ball into the goal"):
         assert budget.plan(text, scene_mod.EMPTY).family == "gait", text
-
-
-def test_survivor_stretch_keeps_the_round_cost():
-    assert survivor_stretch(4, [2], 5) == 1.6  # (4 + 2 + 2 + 2) / 4 = 2.5 runs' work for 4 runs' budget
-    assert survivor_stretch(8, [4, 2], 5) == 2.0
-    assert survivor_stretch(4, [4], 5) == 1.0
 
 
 def test_two_legs_is_a_pose_for_the_go1_but_the_gait_for_a_biped():

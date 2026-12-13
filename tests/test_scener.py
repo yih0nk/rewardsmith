@@ -22,7 +22,7 @@ def _settings(tmp_path: Path) -> config.Settings:
 
 
 class RecordingWriter(FakeWriter):
-    def write(self, request, env_doc, k):
+    def write(self, request, env_doc, k, on_idea=None):
         self.env_doc = env_doc
         return super().write(request, env_doc, k)
 

@@ -6,14 +6,14 @@ export const GLOSSARY = {
   critic:
     "Claude watches frames from the robot's video and scores how well the motion matches your prompt, from 0 (not at all) to 10 (exactly).",
   gate: "Before training, each reward's code must compile and run a few simulator steps. If it crashes, Claude reads the error and fixes it, up to 3 tries.",
-  halving:
-    "Successive halving: partway through training, Claude compares the robots and stops the weaker ones early to save GPU time.",
   carry:
     "Each new round starts from the best 2 rewards so far: Claude edits their code using the critique of their videos.",
   episodeReward:
     "The reward the robot earned per episode, on its reward function's own scale. It shows learning progress; it can't be compared across candidates.",
   successCheck:
     "A pass/fail test Claude writes from your prompt before any training, over measured motion (speed, turning, height, falls). It never changes after results come in.",
+  xray:
+    "Every reward term at every step of the video. Scrub to see what the reward paid for at each moment: a term that keeps paying while the robot does the wrong thing is how reward hacking shows up.",
   candidate:
     "One reward function Claude wrote, and the robot trained with it. Each round trains several side by side.",
 } as const;

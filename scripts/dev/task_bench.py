@@ -2,7 +2,7 @@
 
     set -a; . /path/to/.env; set +a
     REWARDSMITH_HOME=/workspace/rs_bench REWARDSMITH_FAKE_SIM=0 REWARDSMITH_FAKE_LLM=0 \
-        python scripts/task_bench.py --label after --rounds 1 --lock /workspace/gpu.lock
+        python scripts/dev/task_bench.py --label after --rounds 1 --lock /workspace/gpu.lock
 
 Each prompt is a fresh request through orchestrator.run_request, with the scene writer and
 the checker, exactly as the worker runs it. With --lock, the GPU lock is held per request.
@@ -18,7 +18,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 os.environ["PYTHONPATH"] = os.pathsep.join(filter(None, [str(ROOT), os.environ.get("PYTHONPATH")]))
 

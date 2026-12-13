@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Protocol
+from typing import Any, Protocol
+from collections.abc import Callable
 
 from .scene import SceneSpec
 
@@ -18,7 +19,7 @@ class RunResult:
 
 @dataclass
 class Stopped:
-    """A job stopped mid-training by successive halving. metrics are from its last eval."""
+    """A job the live coach stopped mid-training. metrics are from its last eval."""
 
     reason: str
     metrics: dict[str, Any]
@@ -29,7 +30,7 @@ class Stopped:
 Job = tuple[str, Path] | tuple[str, Path, dict[str, Any]]
 
 # Called by run_many about twice a second with the indices of the jobs still training.
-# Returns {job index: reason} for the jobs to stop now (see rewardsmith.search.Halving).
+# Returns {job index: reason} for the jobs to stop now (see coaching.LiveCoach).
 Cull = Callable[[set[int]], dict[int, str]]
 
 # Called by run_many the moment a job ends, with its index and what run_many will return for it,
@@ -66,6 +67,38 @@ class Simulator(Protocol):
         on_done, if given, hears about each job as it ends (optional for simulators).
         """
         ...
+
+    # SimulatorBase gives every simulator these as no-ops.
+    def warm_up(self, n: int) -> None: ...
+
+    def close_warm_pool(self) -> None: ...
+
+    def plan_request(self, text: str, scene: SceneSpec | None = None) -> str | None: ...
+
+    def set_evaluation_spec(self, spec: list[dict[str, Any]] | None) -> None: ...
+
+    def set_body(self, name: str | None) -> None: ...
+
+
+class SimulatorBase:
+    """No-op defaults for the parts of a Simulator only some simulators need, so the worker can
+    call them on any simulator. PlaygroundSimulator overrides all of them."""
+
+    def warm_up(self, n: int) -> None:
+        """Start n training processes ahead of the next round."""
+
+    def close_warm_pool(self) -> None:
+        """Release processes warm_up started that no round used."""
+
+    def plan_request(self, text: str, scene: SceneSpec | None = None) -> str | None:
+        """Pick per-request training settings; return a line for the log, or None for no plan."""
+        return None
+
+    def set_evaluation_spec(self, spec: list[dict[str, Any]] | None) -> None:
+        """The success check the rollout evaluation should measure."""
+
+    def set_body(self, name: str | None) -> None:
+        """Train the next request on this body (None: the default)."""
 
 
 def run_sequentially(

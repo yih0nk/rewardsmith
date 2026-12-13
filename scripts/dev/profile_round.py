@@ -1,6 +1,6 @@
 """Time one search round end to end, stage by stage.
 
-    REWARDSMITH_FAKE_SIM=0 REWARDSMITH_FAKE_LLM=0 python scripts/profile_round.py "walk backwards" --out prof.json
+    REWARDSMITH_FAKE_SIM=0 REWARDSMITH_FAKE_LLM=0 python scripts/dev/profile_round.py "walk backwards" --out prof.json
 
 Runs the real worker loop (run_request) for --rounds rounds, wrapping the writer,
 editor, critic and simulator so every call is timed, and polling each
@@ -16,7 +16,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from rewardsmith import config, db
-from rewardsmith.orchestrator import build, build_ranker, run_request
+from rewardsmith.orchestrator import build, run_request
 from rewardsmith.sim.progress import read_progress
 
 T0 = time.monotonic()
@@ -77,7 +77,6 @@ def main() -> None:
     settings = replace(config.load(), max_rounds=args.rounds, min_rounds=args.rounds, success_score=99)
     conn = db.connect(settings.db_path)
     writer, editor, critic, sim = build(settings)
-    ranker = build_ranker(settings)
     rid = db.create_request(conn, args.request)
     req = db.claim_next_request(conn)
 
@@ -87,7 +86,6 @@ def main() -> None:
     start = now()
     best = run_request(
         conn, settings, req, Timed("writer", writer), Timed("editor", editor), Timed("critic", critic), Timed("sim", sim),
-        Timed("ranker", ranker) if ranker else None,
     )
     end = now()
     stop.set()

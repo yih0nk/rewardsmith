@@ -346,7 +346,7 @@ class Go1Env(joystick.Joystick):
     def behavior(self, data: mjx.Data) -> dict[str, jax.Array]:
         """What the robot is doing, reward aside. With behavior_metrics on, every eval
         reports these, summed over the episode, so candidates with different rewards
-        can be compared mid-training (successive halving). Off by default: they change
+        can be compared mid-training (the live coach). Off by default: they change
         the compiled program, so default training stays exactly as it was."""
         lin = self.get_local_linvel(data)
         out = {

@@ -50,7 +50,7 @@ class FakeWriter:
 class FakeEditor:
     def revise(
         self, request: str, env_doc: str, best_source: str, critique: str, metrics: dict[str, Any], k: int,
-        on_idea=None,
+        history=(), on_idea=None, trends: str = "", rival=None,
     ) -> list[tuple[str, str]]:
         out = []
         for i in range(k):
@@ -220,12 +220,6 @@ class FakeCritic:
     def review(self, request: str, result: RunResult, check: dict[str, Any] | None = None) -> Review:
         score = float(result.metrics.get("fake_quality", 5.0))
         return Review(score=score, critique="Canned critique from the fake LLM (no video was judged): try a stronger task term.")
-
-
-class FakeRanker:
-    def rank(self, request: str, snapshots: list[dict[str, Any]]) -> list[int]:
-        """Highest episode reward first: fine offline, though rewards don't compare in real runs."""
-        return sorted(range(len(snapshots)), key=lambda i: -(snapshots[i].get("episode_reward") or 0.0))
 
 
 class FakeCoach:

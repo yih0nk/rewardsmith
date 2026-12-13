@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { RequestDetail as Detail, Health, artifactUrl } from "../api";
+import { Playhead } from "../playback";
 import {
   Explain,
   isListedMetric,
@@ -8,7 +9,7 @@ import {
 } from "../explain";
 import { MODE_MODEL, bodyLabel, modeLabel, modelLabel } from "../modes";
 import { candidateName, candidateState, isScored } from "../stages";
-import { QueuePlace, RenderReply, runAnchor } from "../thread";
+import { QueuePlace, RenderReply, TrainEdit, YOUR_EDIT, runAnchor } from "../thread";
 import CandidateCard from "./CandidateCard";
 import ExportPolicy from "./ExportPolicy";
 import CoachFeed from "./CoachFeed";
@@ -17,7 +18,10 @@ import SuccessCheck from "./SuccessCheck";
 import DiffView from "./DiffView";
 import FlagControl from "./FlagControl";
 import RewardTerms from "./RewardTerms";
-import RolloutVideo from "./RolloutVideo";
+import RewardXray from "./RewardXray";
+import RewardEditor from "./RewardEditor";
+import SceneMap from "./SceneMap";
+import RolloutView from "./RolloutView";
 import RoundGallery from "./RoundGallery";
 import RoundTimeline, { formatDelta, roundScore } from "./RoundTimeline";
 import RunControls from "./RunControls";
@@ -31,7 +35,6 @@ const EVENT_KINDS: Record<string, string> = {
   round: "round",
   gate: "code check",
   train: "training",
-  halving: "early stop",
   done: "finished",
   error: "error",
   followup: "follow-up",
@@ -51,6 +54,7 @@ export default function RequestDetail({
   onRetry,
   queue,
   renderReply,
+  onTrainEdit,
   now,
 }: {
   detail: Detail;
@@ -61,11 +65,14 @@ export default function RequestDetail({
   queue?: QueuePlace | null;
   // The reply control for the run and each candidate. Unset until follow-ups exist.
   renderReply?: RenderReply;
+  // Queues a follow-up that trains the user's edit of a candidate's reward.
+  onTrainEdit?: TrainEdit;
   now?: number;
 }) {
   const [round, setRound] = useState<number | null>(null);
   const [candidateId, setCandidateId] = useState<number | null>(null);
   const [collapsed, setCollapsed] = useState(false);
+  const [playhead, setPlayhead] = useState<Playhead | null>(null);
   // Rounds and candidates are picked below the result; bring it back into view when it has scrolled away.
   const stageRef = useRef<HTMLElement>(null);
   const show = (n: number | null, id: number | null) => {
@@ -118,6 +125,7 @@ export default function RequestDetail({
       ? { round: lastRound, c: lastRound.candidates.at(-1)! }
       : null);
   const candidate = shown?.c;
+  const yours = candidate?.idea === YOUR_EDIT; // a reward the user wrote (RewardEditor), not Claude
   const viewingBest = Boolean(top && candidate?.id === top.c.id);
   const explored =
     detail.rounds.find((r) => r.n === round) ?? shown?.round ?? lastRound;
@@ -373,9 +381,11 @@ export default function RequestDetail({
                   <div className="stage">
                     <div className="well">
                       {candidate?.video_path ? (
-                        <RolloutVideo
+                        <RolloutView
                           key={candidate.id}
                           src={artifactUrl(candidate.video_path)}
+                          replayPath={candidate.replay_path}
+                          onPlayhead={setPlayhead}
                         />
                       ) : candidate && live ? (
                         <TrainingProgress c={candidate} large />
@@ -407,6 +417,13 @@ export default function RequestDetail({
                       </span>
                       <span>MuJoCo Playground · Unitree Go1</span>
                     </p>
+                    {candidate?.xray_path && (
+                      <RewardXray
+                        key={candidate.id}
+                        path={candidate.xray_path}
+                        video={candidate.video_path ? playhead : null}
+                      />
+                    )}
                   </div>
                 </div>
               )}
@@ -450,6 +467,15 @@ export default function RequestDetail({
               Optional detail · click a row to open it
             </span>
           </h3>
+          {detail.scene && detail.scene.objects.length > 0 && (
+            // Open until something has trained: the first thing there is to look at.
+            <details open={!detail.rounds.some((r) => r.candidates.some((c) => c.metrics))}>
+              <summary>
+                Scene <span>where each object can start, from above</span>
+              </summary>
+              <SceneMap scene={detail.scene} />
+            </details>
+          )}
           {detail.rounds.length > 0 && (
             <details>
               <summary>
@@ -591,16 +617,24 @@ export default function RequestDetail({
           {candidate && (
             <details>
               <summary>
-                Reward function <span>the Python Claude wrote</span>
+                Reward function <span>{yours ? "the Python you wrote" : "the Python Claude wrote"}</span>
               </summary>
-              <pre className="code">{candidate.reward_src}</pre>
+              {onTrainEdit && candidate.status === "scored" ? (
+                <RewardEditor
+                  key={candidate.id}
+                  source={candidate.reward_src}
+                  onTrain={(src) => onTrainEdit(candidate.id, src)}
+                />
+              ) : (
+                <pre className="code">{candidate.reward_src}</pre>
+              )}
             </details>
           )}
           {candidate?.diff && (
             <details>
               <summary>
                 What changed{" "}
-                <span>Claude's edit to the reward it started from</span>
+                <span>{yours ? "your edit" : "Claude's edit"} to the reward it started from</span>
               </summary>
               <DiffView diff={candidate.diff} />
             </details>

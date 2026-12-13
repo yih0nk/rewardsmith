@@ -2,7 +2,7 @@
 
     set -a; . /workspace/rewardsmith/.env; set +a
     REWARDSMITH_HOME=/workspace/rs_engine/bench REWARDSMITH_FAKE_SIM=0 REWARDSMITH_FAKE_LLM=0 \
-        python scripts/warm_bench.py --label after --rounds 1 --lock /workspace/gpu.lock
+        python scripts/dev/warm_bench.py --label after --rounds 1 --lock /workspace/gpu.lock
     REWARDSMITH_WARM_START=0 REWARDSMITH_CONTINUE=0 ... --label before     # main's behavior
     ... --pins pins.json     # {prompt: {"scene": ..., "success_spec": [...]}}: same scene and check every run
 
@@ -21,7 +21,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 os.environ["PYTHONPATH"] = os.pathsep.join(filter(None, [str(ROOT), os.environ.get("PYTHONPATH")]))
 

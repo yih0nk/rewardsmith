@@ -15,7 +15,7 @@ import anthropic
 
 from rewardsmith import config
 from rewardsmith.agents.writer import ClaudeWriter
-from rewardsmith.orchestrator import GATE_RETRIES
+from rewardsmith.loop.drafts import GATE_RETRIES
 from rewardsmith.sim.go1_spec import describe
 
 

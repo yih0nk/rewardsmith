@@ -745,3 +745,228 @@ button.round:hover .label {
   font-size: var(--dp-typography-label);
   color: var(--dp-color-ink-muted);
 }
+
+/* The reward x-ray: one strip per reward term under the video, a cursor at the video's step. */
+.xray {
+  margin-top: var(--dp-spacing-row-compact);
+  border-top: var(--dp-border-hairline) solid var(--dp-color-rule);
+  padding-top: var(--dp-spacing-inset);
+}
+.xray-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0 var(--dp-spacing-column-gap);
+  margin-bottom: var(--dp-spacing-inset);
+}
+.xray-title {
+  margin: 0;
+  font-family: var(--dp-typography-readout);
+  font-size: var(--dp-typography-heading);
+  font-weight: 400;
+  color: var(--dp-color-emphasis);
+}
+.xray-time {
+  font-family: var(--dp-typography-readout);
+  font-size: var(--dp-typography-label);
+  color: var(--dp-color-ink-muted);
+}
+.xray-rows {
+  display: grid;
+  gap: 2px;
+}
+.xray-row {
+  display: grid;
+  grid-template-columns: 16ch minmax(0, 1fr) 9ch;
+  align-items: center;
+  gap: var(--dp-spacing-cell);
+  font-size: var(--dp-typography-label);
+}
+.xray-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dp-color-ink-muted);
+}
+.xray-row.paid .xray-name {
+  color: var(--dp-color-emphasis);
+}
+.xray-row svg {
+  display: block;
+  width: 100%;
+  height: 28px;
+  cursor: ew-resize;
+  touch-action: none;
+  background: var(--dp-color-ground);
+}
+.xray-zero {
+  stroke: var(--dp-color-rule);
+  vector-effect: non-scaling-stroke;
+}
+.xray-line {
+  fill: none;
+  stroke: var(--dp-color-text);
+  stroke-width: 1.25;
+  vector-effect: non-scaling-stroke;
+}
+.xray-row.paid .xray-line {
+  stroke: var(--dp-color-emphasis);
+}
+.xray-free {
+  fill: var(--dp-color-ink-muted);
+  opacity: 0.18;
+}
+.xray-cursor {
+  stroke: var(--dp-color-emphasis);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.xray-value {
+  text-align: right;
+  color: var(--dp-color-text);
+}
+.xray-value.negative {
+  color: var(--dp-color-ink-muted);
+}
+.xray-stock {
+  margin-top: var(--dp-spacing-inset);
+}
+.xray-stock summary {
+  cursor: pointer;
+  font-size: var(--dp-typography-label);
+  color: var(--dp-color-ink-muted);
+}
+.xray-stock .xray-rows {
+  margin-top: var(--dp-spacing-inset);
+}
+.xray-scrub {
+  width: 100%;
+  margin-top: var(--dp-spacing-inset);
+  accent-color: var(--dp-color-ink);
+}
+.xray-note {
+  margin: var(--dp-spacing-inset) 0 0;
+  font-size: var(--dp-typography-label);
+}
+
+/* The 3D replay: same well as the video, with a Video / 3D switch over its corner. */
+.view-hidden {
+  display: none;
+}
+.replay3d {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+}
+.replay3d:active {
+  cursor: grabbing;
+}
+.replay3d canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.view-switch,
+.replay-controls {
+  position: absolute;
+  display: flex;
+  gap: 0;
+  border: var(--dp-border-hairline) solid var(--dp-color-rule);
+  border-radius: var(--dp-radius-control);
+  background: var(--dp-color-ground);
+  overflow: hidden;
+  font-size: var(--dp-typography-label);
+}
+.view-switch {
+  top: var(--dp-spacing-inset);
+  right: var(--dp-spacing-inset);
+}
+.replay-controls {
+  bottom: var(--dp-spacing-inset);
+  left: var(--dp-spacing-inset);
+}
+.view-switch button,
+.replay-controls button {
+  padding: 2px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--dp-color-ink-muted);
+}
+.view-switch button + button,
+.replay-controls button + button {
+  border-left: var(--dp-border-hairline) solid var(--dp-color-rule);
+}
+.view-switch button:hover,
+.replay-controls button:hover {
+  color: var(--dp-color-ink);
+}
+.view-switch button[aria-pressed="true"],
+.replay-controls button[aria-pressed="true"] {
+  background: var(--dp-color-emphasis);
+  color: var(--dp-color-ground);
+}
+
+/* The scene from above (SceneMap): hairline rings a metre apart, objects in their own colours. */
+.scene-map {
+  display: grid;
+  grid-template-columns: minmax(0, 260px) minmax(0, 1fr);
+  gap: var(--dp-spacing-column-gap);
+  align-items: start;
+  margin: 0;
+}
+@media (max-width: 640px) {
+  .scene-map {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.scene-map svg {
+  width: 100%;
+  aspect-ratio: 1;
+  background: var(--dp-color-ground);
+  border: var(--dp-border-hairline) solid var(--dp-color-rule);
+}
+.scene-map .ring {
+  fill: none;
+  stroke: var(--dp-color-rule);
+  stroke-width: 0.015;
+}
+.scene-map .ring-label,
+.scene-map .obj-label {
+  font-family: var(--dp-typography-face);
+  fill: var(--dp-color-ink-muted);
+}
+.scene-map .obj-label {
+  fill: var(--dp-color-text);
+}
+.scene-map .spawn {
+  fill-opacity: 0.16;
+  stroke-opacity: 0.6;
+  stroke-width: 0.015;
+  stroke-dasharray: 0.06 0.04;
+}
+.scene-map .obj.zone {
+  fill-opacity: 0.55;
+}
+.scene-map .robot {
+  fill: var(--dp-color-emphasis);
+}
+.scene-map figcaption {
+  display: grid;
+  gap: var(--dp-spacing-inset);
+  font-size: var(--dp-typography-label);
+}
+.scene-map ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--dp-spacing-inset);
+}
+.scene-map .swatch {
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  margin-right: 0.4em;
+  vertical-align: -0.05em;
+}

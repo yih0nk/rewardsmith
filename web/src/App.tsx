@@ -17,7 +17,7 @@ import NewTask from "./components/NewTask";
 import Showcase, { showcasePicks } from "./components/Showcase";
 import { FOLLOWUP_OPTIONS, TASK_OPTIONS, bodiesOf, modelsOf } from "./modes";
 import { candidateName } from "./stages";
-import { ReplyTarget, conversationsFromRequests, runAnchor } from "./thread";
+import { OWN_NOTE, ReplyTarget, conversationsFromRequests, runAnchor } from "./thread";
 
 // A message's options, and whether the user picked the model (then a mode switch keeps it).
 type Picked = Options & { picked?: boolean };
@@ -183,34 +183,40 @@ export default function App() {
     // Only when the task changes: a model picked for this follow-up stays picked.
   }, [current?.id]);
 
+  // Queue a follow-up turn and show it right away. Throws when the server refuses it.
+  async function sendTurn(note: string, targetId: number | null | undefined, ownReward?: string) {
+    if (!current) return;
+    const { picked: _, ...options } = followOptions;
+    const result = await createFollowUp(current.id, note, options, targetId, ownReward);
+    const turn = Math.max(...current.turns.map((t) => t.turn)) + 1;
+    setRuns((rs) => [
+      {
+        id: result.id,
+        text: note || (ownReward != null ? OWN_NOTE : "Keep going"),
+        status: "queued",
+        best_score: null,
+        created_at: Date.now() / 1000,
+        conversation_id: current.id,
+        turn,
+        target_candidate_id: targetId ?? null,
+        ...options,
+      },
+      ...rs.filter((r) => r.id !== result.id),
+    ]);
+    setTimeout(
+      () => document.getElementById(runAnchor(result.id))?.scrollIntoView?.({ block: "start" }),
+      400,
+    );
+  }
+
   async function followUp(note: string) {
     if (!current) return;
     setFollowBusy(true);
     setFollowError("");
     try {
-      const { picked: _, ...options } = followOptions;
-      const result = await createFollowUp(current.id, note, options, target?.candidateId);
-      const turn = Math.max(...current.turns.map((t) => t.turn)) + 1;
-      setRuns((rs) => [
-        {
-          id: result.id,
-          text: note || "Keep going",
-          status: "queued",
-          best_score: null,
-          created_at: Date.now() / 1000,
-          conversation_id: current.id,
-          turn,
-          target_candidate_id: target?.candidateId ?? null,
-          ...options,
-        },
-        ...rs.filter((r) => r.id !== result.id),
-      ]);
+      await sendTurn(note, target?.candidateId);
       setFollowText("");
       setTarget(null);
-      setTimeout(
-        () => document.getElementById(runAnchor(result.id))?.scrollIntoView?.({ block: "start" }),
-        400,
-      );
     } catch (error) {
       setFollowError(`Could not send the follow-up: ${String(error)}`);
     } finally {
@@ -381,6 +387,7 @@ export default function App() {
               health={health}
               onRetry={retry}
               renderReply={renderReply}
+              onTrainEdit={(candidateId, source) => sendTurn("", candidateId, source)}
               composer={followComposer}
             />
           ) : listLoading && route !== "new" ? (

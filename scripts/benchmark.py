@@ -1,4 +1,4 @@
-"""Benchmark: queue the team plan's behaviors through the real loop, then report the four numbers.
+"""Benchmark: queue the benchmark behaviors through the real loop, then report the four numbers.
 
     python scripts/benchmark.py queue                       # every measurable behavior, plus walk_forward
     python scripts/benchmark.py queue --only walk_backwards spin --repeats 2
@@ -6,7 +6,7 @@
 
 queue adds requests to the same SQLite db the worker reads, each with a fixed success
 check from rewardsmith/bench/suite.py, so the checker can't move the target. Run it on
-the pod next to a running worker; the runs show up on the board like any other request.
+the GPU machine next to a running worker; the runs show up on the board like any other request.
 Each queue writes a manifest under <REWARDSMITH_HOME>/benchmark/; report reads the
 latest one (or --manifest) and writes .md and .json results next to it.
 """

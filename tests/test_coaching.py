@@ -13,7 +13,6 @@ from rewardsmith.agents.coach import ClaudeCoach, check_now, cost, prompt
 from rewardsmith.agents.fake import FakeCoach, FakeCritic, FakeEditor, FakeWriter
 from rewardsmith.coaching import ACTED, ADVISORY, LAST_RUNNER, NOTHING, QUOTA, TOO_EARLY, LiveCoach
 from rewardsmith.orchestrator import build_coach, run_request
-from rewardsmith.sim.base import RunResult
 from rewardsmith.sim.fake import FakeSimulator
 from rewardsmith.sim.progress import ProgressWriter
 
@@ -147,18 +146,6 @@ def test_a_failing_coach_costs_a_note_not_the_run(tmp_path):
     assert notes == [] and live.stats()["failed"] == 2
 
 
-def test_halving_decides_first(tmp_path):
-    dirs = [tmp_path / f"c{i}" for i in range(3)]
-    for d in dirs:
-        _evals(d, 3)
-    coach = ScriptedCoach()
-    live = LiveCoach(coach, "r", list(zip("abc", dirs)), halving=lambda running: {0: "halved"} if 0 in running else {})
-    stop = live({0, 1, 2})
-    assert stop == {0: "halved"}
-    _poll(live, {1, 2}, until=lambda s: live.finished)
-    assert sorted(s for s, _ in coach.seen) == ["b", "c"]
-
-
 def test_prompt_shows_terms_behavior_and_the_check_so_far():
     curve = [{"steps": 0, "episode_reward": 0.0, "terms": {"task": 0.0}, "behavior": {"forward_velocity": 0.0}},
              {"steps": 2_000_000, "wall_s": 9.0, "episode_reward": 50.0, "terms": {"task": 0.1, "posture": 50.0},
@@ -240,7 +227,7 @@ def test_a_stopped_candidate_is_revised_into_the_next_round(tmp_path):
     revised = []
 
     class Editor(FakeEditor):
-        def revise(self, request, env_doc, best_source, critique, metrics, k, on_idea=None):
+        def revise(self, request, env_doc, best_source, critique, metrics, k, on_idea=None, **_):
             revised.append((best_source, critique, k))
             return super().revise(request, env_doc, best_source, critique, metrics, k, on_idea)
 
@@ -330,7 +317,7 @@ def test_advice_the_coach_could_not_act_on_still_reaches_the_editor(tmp_path):
     revised = []
 
     class Editor(FakeEditor):
-        def revise(self, request, env_doc, best_source, critique, metrics, k, on_idea=None):
+        def revise(self, request, env_doc, best_source, critique, metrics, k, on_idea=None, **_):
             revised.append((best_source, critique))
             return super().revise(request, env_doc, best_source, critique, metrics, k, on_idea)
 
