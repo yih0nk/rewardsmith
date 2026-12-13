@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from rewardsmith import config, db, modes, orchestrator
 from rewardsmith.agents.fake import FakeChecker, FakeCritic, FakeEditor, FakeScener, FakeWriter
 from rewardsmith.agents.followup import FakeFollowupReader
+from rewardsmith.loop.drafts import _as_draft
 from rewardsmith.orchestrator import prepare_turn, run_request, run_turn, training_budget
 from rewardsmith.sim.fake import FakeSimulator
 
@@ -395,7 +396,7 @@ def test_a_draft_with_idea_and_source_swapped_is_put_right():
     from rewardsmith.agents.base import Draft
 
     code = "def reward(state, action, prev_action):\n    return {'x': 1.0}\n"
-    fixed = orchestrator._as_draft(Draft("Push from behind the ball, then stop in the goal.", idea=code))
+    fixed = _as_draft(Draft("Push from behind the ball, then stop in the goal.", idea=code))
     assert (fixed.source, fixed.idea) == (code, "Push from behind the ball, then stop in the goal.")
     fine = Draft(code, idea="def reward is mentioned in prose here")
-    assert orchestrator._as_draft(fine) == fine
+    assert _as_draft(fine) == fine
