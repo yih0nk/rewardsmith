@@ -131,6 +131,13 @@ export type ReplyTarget =
     };
 
 // Renders the reply control for a target ("Refine this"). Nothing renders where it is unset.
+// Queues a follow-up turn that trains the user's edit of a candidate's reward (RewardEditor).
+export type TrainEdit = (candidateId: number, source: string) => Promise<void>;
+// The turn's text when the user sent an edited reward without a note (loop/turns.py OWN_NOTE).
+export const OWN_NOTE = "Try my edit to the reward";
+// The idea the worker gives that candidate (orchestrator.py).
+export const YOUR_EDIT = "Your edit";
+
 export type RenderReply = (target: ReplyTarget) => ReactNode;
 
 // Stable DOM ids, so a reply (or a link) can point at a run or a candidate.

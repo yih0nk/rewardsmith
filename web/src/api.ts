@@ -260,11 +260,13 @@ export const createRequest = (text: string, options?: MessageOptions) =>
   }).then((r) => json<{ id: string; conversation_id?: string }>(r));
 
 // A follow-up turn. An empty text means "keep going"; no target = the task's best candidate.
+// ownReward: the user's edit of the target's reward, which the turn trains first as is.
 export const createFollowUp = (
   conversationId: string,
   text: string,
   options: MessageOptions,
   targetCandidateId?: number | null,
+  ownReward?: string,
 ) =>
   fetch(`/api/conversations/${encodeURIComponent(conversationId)}/turns`, {
     method: "POST",
@@ -273,6 +275,7 @@ export const createFollowUp = (
       text,
       ...options,
       ...(targetCandidateId != null ? { target_candidate_id: targetCandidateId } : {}),
+      ...(ownReward != null ? { own_reward: ownReward } : {}),
     }),
   }).then((r) => json<{ id: string; conversation_id: string }>(r));
 

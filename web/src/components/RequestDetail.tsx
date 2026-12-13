@@ -9,7 +9,7 @@ import {
 } from "../explain";
 import { MODE_MODEL, bodyLabel, modeLabel, modelLabel } from "../modes";
 import { candidateName, candidateState, isScored } from "../stages";
-import { QueuePlace, RenderReply, runAnchor } from "../thread";
+import { QueuePlace, RenderReply, TrainEdit, YOUR_EDIT, runAnchor } from "../thread";
 import CandidateCard from "./CandidateCard";
 import ExportPolicy from "./ExportPolicy";
 import CoachFeed from "./CoachFeed";
@@ -19,6 +19,7 @@ import DiffView from "./DiffView";
 import FlagControl from "./FlagControl";
 import RewardTerms from "./RewardTerms";
 import RewardXray from "./RewardXray";
+import RewardEditor from "./RewardEditor";
 import RolloutView from "./RolloutView";
 import RoundGallery from "./RoundGallery";
 import RoundTimeline, { formatDelta, roundScore } from "./RoundTimeline";
@@ -52,6 +53,7 @@ export default function RequestDetail({
   onRetry,
   queue,
   renderReply,
+  onTrainEdit,
   now,
 }: {
   detail: Detail;
@@ -62,6 +64,8 @@ export default function RequestDetail({
   queue?: QueuePlace | null;
   // The reply control for the run and each candidate. Unset until follow-ups exist.
   renderReply?: RenderReply;
+  // Queues a follow-up that trains the user's edit of a candidate's reward.
+  onTrainEdit?: TrainEdit;
   now?: number;
 }) {
   const [round, setRound] = useState<number | null>(null);
@@ -120,6 +124,7 @@ export default function RequestDetail({
       ? { round: lastRound, c: lastRound.candidates.at(-1)! }
       : null);
   const candidate = shown?.c;
+  const yours = candidate?.idea === YOUR_EDIT; // a reward the user wrote (RewardEditor), not Claude
   const viewingBest = Boolean(top && candidate?.id === top.c.id);
   const explored =
     detail.rounds.find((r) => r.n === round) ?? shown?.round ?? lastRound;
@@ -602,16 +607,24 @@ export default function RequestDetail({
           {candidate && (
             <details>
               <summary>
-                Reward function <span>the Python Claude wrote</span>
+                Reward function <span>{yours ? "the Python you wrote" : "the Python Claude wrote"}</span>
               </summary>
-              <pre className="code">{candidate.reward_src}</pre>
+              {onTrainEdit && candidate.status === "scored" ? (
+                <RewardEditor
+                  key={candidate.id}
+                  source={candidate.reward_src}
+                  onTrain={(src) => onTrainEdit(candidate.id, src)}
+                />
+              ) : (
+                <pre className="code">{candidate.reward_src}</pre>
+              )}
             </details>
           )}
           {candidate?.diff && (
             <details>
               <summary>
                 What changed{" "}
-                <span>Claude's edit to the reward it started from</span>
+                <span>{yours ? "your edit" : "Claude's edit"} to the reward it started from</span>
               </summary>
               <DiffView diff={candidate.diff} />
             </details>

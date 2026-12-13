@@ -6,7 +6,7 @@ import {
   RequestSummary,
   getRequest,
 } from "../api";
-import { Conversation, RenderReply, queuePlace } from "../thread";
+import { Conversation, RenderReply, TrainEdit, queuePlace } from "../thread";
 import RequestDetail, { turnLabel } from "./RequestDetail";
 
 // One request's details, polled fast while it runs and slowly after.
@@ -50,6 +50,7 @@ function TurnView({
   health,
   onRetry,
   renderReply,
+  onTrainEdit,
 }: {
   requestId: string;
   text: string;
@@ -59,6 +60,7 @@ function TurnView({
   health: Health | null;
   onRetry: (text: string) => void;
   renderReply?: RenderReply;
+  onTrainEdit?: TrainEdit;
 }) {
   const live = summary?.status === "running" || summary?.status === "queued";
   const { detail, error } = useRequest(requestId, live);
@@ -88,6 +90,7 @@ function TurnView({
       onRetry={onRetry}
       queue={queuePlace(requests, requestId)}
       renderReply={renderReply}
+      onTrainEdit={onTrainEdit}
     />
   );
 }
@@ -100,6 +103,7 @@ export default function ConversationView({
   health,
   onRetry,
   renderReply,
+  onTrainEdit,
   composer,
 }: {
   conversation: Conversation;
@@ -107,6 +111,7 @@ export default function ConversationView({
   health: Health | null;
   onRetry: (text: string) => void;
   renderReply?: RenderReply;
+  onTrainEdit?: TrainEdit;
   composer?: ReactNode;
 }) {
   return (
@@ -123,6 +128,7 @@ export default function ConversationView({
           health={health}
           onRetry={onRetry}
           renderReply={renderReply}
+          onTrainEdit={onTrainEdit}
         />
       ))}
       {composer}
