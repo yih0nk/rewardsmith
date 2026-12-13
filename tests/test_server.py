@@ -281,3 +281,19 @@ def test_pause_resume_cancel_endpoints(tmp_path, monkeypatch):
 
     assert client.post("/api/requests/missing/cancel").status_code == 404
     assert client.post(f"/api/requests/{rid}/explode").status_code == 404
+
+
+def test_the_board_page_is_rechecked_but_its_scripts_can_be_cached(tmp_path, monkeypatch):
+    from fastapi import FastAPI
+
+    _client(tmp_path, monkeypatch)
+    import rewardsmith.server as server
+
+    (tmp_path / "dist" / "assets").mkdir(parents=True)
+    (tmp_path / "dist" / "index.html").write_text("<!doctype html>")
+    (tmp_path / "dist" / "assets" / "index-abc.js").write_text("1")
+    app = FastAPI()
+    app.mount("/", server._Board(directory=tmp_path / "dist", html=True))
+    client = TestClient(app)
+    assert client.get("/").headers["cache-control"] == "no-cache"
+    assert "cache-control" not in client.get("/assets/index-abc.js").headers

@@ -231,9 +231,20 @@ def health() -> dict:
 
 app.mount("/artifacts", StaticFiles(directory=settings.artifacts_dir), name="artifacts")
 
+class _Board(StaticFiles):
+    """The built board. The page itself is always rechecked, so a rebuild shows up on reload;
+    its hashed scripts can be cached."""
+
+    def file_response(self, full_path, *args, **kwargs):
+        response = super().file_response(full_path, *args, **kwargs)
+        if str(full_path).endswith(".html"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 _web_dist = Path(__file__).resolve().parent.parent / "web" / "dist"
 if _web_dist.exists():
-    app.mount("/", StaticFiles(directory=_web_dist, html=True), name="web")
+    app.mount("/", _Board(directory=_web_dist, html=True), name="web")
 
 
 def main() -> None:
