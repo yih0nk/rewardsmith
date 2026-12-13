@@ -182,8 +182,9 @@ def run_batch(
     Env i runs robot models[i] (in_axes from models_for; None for one shared model) from
     reset key keys[i], with action keys split off the same key each step, and push_dirs[i]
     (zero for no shove). Returns (reset, steps): reset holds qpos, mocap_pos, mocap_quat
-    and target_dist per env; steps holds qpos, lin, yaw, up, done and target_dist per env
-    and step, shaped (env, step, ...). target_dist only when the scene has a target.
+    and target_dist per env; steps holds qpos, lin, yaw, up, done, terms (each scaled reward
+    term, in term_names(env) order), paid (the reward PPO got) and target_dist per env and step,
+    shaped (env, step, ...). target_dist only when the scene has a target.
     An optional observer adds nested scene_outcome telemetry at reset and each step.
     """
     rollout = _rollout_fn(env, result, steps, observe=observe)
@@ -200,6 +201,7 @@ def _rollout_fn(env: Go1Env, result: TrainResult, steps: int, observe=None) -> C
     push_to = push_from + max(1, round(PUSH_FOR_S / env.dt))
     push_force = float(env._torso_mass) * PUSH_DV / ((push_to - push_from) * env.dt)
     has_target = env.scene.target_object is not None
+    names = term_names(env)
 
     def rollout(model, rng: jax.Array, push_dir: jax.Array):
         nominal = env._mjx_model
@@ -231,6 +233,8 @@ def _rollout_fn(env: Go1Env, result: TrainResult, steps: int, observe=None) -> C
                     "yaw": env.get_gyro(d)[2],
                     "up": env.get_upvector(d)[2],
                     "done": state.done,
+                    "terms": jnp.stack([state.metrics[f"reward/{k}"] for k in names]),
+                    "paid": state.reward,
                 }
                 if observe is not None:
                     sample["scene_outcome"] = observe(state)
@@ -244,6 +248,11 @@ def _rollout_fn(env: Go1Env, result: TrainResult, steps: int, observe=None) -> C
         return reset, outs
 
     return rollout
+
+
+def term_names(env: Go1Env) -> tuple[str, ...]:
+    """Every reward term the env pays, stock ones included, in the order run_batch stacks them."""
+    return tuple(env._config.reward_config.scales.keys())
 
 
 def _physics(models: Any, i: int) -> dict[str, float]:

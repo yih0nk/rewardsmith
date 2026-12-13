@@ -8,7 +8,7 @@ pytest.importorskip("mujoco_playground")
 import numpy as np  # noqa: E402
 import jax  # noqa: E402
 
-from rewardsmith.sim import evaluation, go1, render, robustness, scene  # noqa: E402
+from rewardsmith.sim import evaluation, go1, render, robustness, scene, xray  # noqa: E402
 from rewardsmith.sim.train import TrainResult  # noqa: E402
 
 ROOT = Path(__file__).parent.parent / "examples"
@@ -83,3 +83,23 @@ def test_without_robustness_or_a_target_only_the_video_env_runs(tmp_path, monkey
     assert batches == [1] and robust == {}
     assert "target_reached" not in metrics and metrics["rollout_steps"] <= STEPS
     assert not (tmp_path / "robustness.json").exists()
+
+
+@pytest.mark.parametrize("floor", ["1", "0"])
+def test_the_xray_adds_up_to_the_reward_ppo_was_paid(tmp_path, monkeypatch, floor):
+    monkeypatch.setenv("REWARDSMITH_REWARD_FLOOR", floor)
+    env = go1.make_env((ROOT / "rewards" / "walk_backwards.py").read_text(), impl="jax")
+    _no_render(monkeypatch)
+
+    _, _, metrics, _ = evaluation.evaluate(
+        env, TrainResult(make_inference_fn=_noisy, params=None), tmp_path, robust=False, steps=STEPS
+    )
+
+    data = xray.read(tmp_path)
+    assert set(data["terms"]) == set(robustness.term_names(env)) and data["dt"] == env.dt
+    assert data["floor"] is (floor == "1")
+    steps = len(data["paid"])
+    assert steps == metrics["rollout_steps"] and all(len(v) == steps for v in data["terms"].values())
+    summed = np.sum([data["terms"][k] for k in data["terms"]], axis=0) * env.dt
+    expected = np.clip(summed, 0.0 if floor == "1" else -1e4, 1e4)
+    np.testing.assert_allclose(data["paid"], expected, rtol=1e-3, atol=1e-5)

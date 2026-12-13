@@ -22,7 +22,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from . import outcomes, pose, render, robustness, scene_eval
+from . import go1_spec, outcomes, pose, render, robustness, scene_eval, xray
 from .base import ROLLOUT_STEPS
 from .go1 import Go1Env
 from .train import TrainResult
@@ -80,6 +80,8 @@ def evaluate(
         robust_metrics = robustness.report(plan, rows, models, summary, out_dir=out_dir, start=start)
 
     qpos = np.concatenate([reset["qpos"][video][None], outs["qpos"][video][:n]])
+    xray.write(out_dir, robustness.term_names(env), outs["terms"][video][:n], outs["paid"][video][:n], env.dt,
+               go1_spec.reward_floor())
     video_path, frames = render.render_rollout(
         env, qpos, out_dir, mocap_pos=reset["mocap_pos"][video], mocap_quat=reset["mocap_quat"][video], body=body,
     )
