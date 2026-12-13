@@ -152,8 +152,6 @@ train two rewards on two seeds each instead of four rewards on one.
 - The live coach still only advises (`REWARDSMITH_COACH_STOPS=0`). It made 91 notes and
   no stops at the hackathon. Its rewrite advice is now kept (`coach_fix` events) and given
   to the editor on the next round or follow-up.
-- Successive halving (`REWARDSMITH_HALVING`) and the Droid editor
-  (`REWARDSMITH_EDITOR=droid`) are not reachable from Instant or Effort mode.
 
 ## 8. Smaller things
 

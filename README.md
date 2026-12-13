@@ -18,7 +18,6 @@
   <img src="https://img.shields.io/badge/JAX-Brax%20PPO-128A08?style=flat-square&labelColor=0D0F0D" alt="JAX and Brax PPO">
   <img src="https://img.shields.io/badge/MuJoCo-Playground%20%2B%20Warp-128A08?style=flat-square&labelColor=0D0F0D" alt="MuJoCo Playground and Warp">
   <img src="https://img.shields.io/badge/Claude-Opus%20%7C%20Sonnet%20%7C%20Haiku-128A08?style=flat-square&labelColor=0D0F0D" alt="Claude">
-  <img src="https://img.shields.io/badge/Factory-Droid-128A08?style=flat-square&labelColor=0D0F0D" alt="Factory Droid">
   <img src="https://img.shields.io/badge/license-MIT-128A08?style=flat-square&labelColor=0D0F0D" alt="MIT license">
 </p>
 
@@ -78,7 +77,7 @@ Built from scratch at **Cal Hacks 13.0** (October 23–25, 2026).
 | **Scene writer** | Claude | Turns the request into a scene spec (objects, terrain), unless one was supplied. |
 | **Checker** | Claude | Writes an immutable success check over rollout metrics before any training. |
 | **Writer** | Claude | Drafts *K* candidate reward functions for the first round. |
-| **Editor** | Factory Droid or Claude | On follow-ups and later rounds, revises the best reward and shows the diff. |
+| **Editor** | Claude | On follow-ups and later rounds, revises the best reward and shows the diff. |
 | **Gate** | — | Compiles each reward and runs a short rollout; errors go back to the writer. |
 | **Training** | — | PPO (Brax) in MuJoCo Playground, warm-started from a pretrained walker for the chosen robot. |
 | **Live coach** | Claude Haiku | Watches training curves and comments on the board while candidates train. |
@@ -161,10 +160,8 @@ Settings are read from `.env` in the working directory; exported variables take 
 | Variable | Default | Purpose |
 |---|---|---|
 | `ANTHROPIC_API_KEY` | — | Claude API key (required when `REWARDSMITH_FAKE_LLM=0`). |
-| `FACTORY_API_KEY` | — | Factory API key (required for the Droid editor). |
 | `REWARDSMITH_FAKE_SIM` | `1` | `1` uses fake training and metrics; `0` trains on the GPU. |
 | `REWARDSMITH_FAKE_LLM` | `1` | `1` uses canned rewards and critiques; `0` calls Claude. |
-| `REWARDSMITH_EDITOR` | `claude` | Who revises rewards: `claude` or `droid`. |
 | `REWARDSMITH_SUCCESS_SCORE` | `8` | Critic score (0–10) at which a run stops early. Set `11` to always run every round. |
 | `REWARDSMITH_HOME` | `.rewardsmith` | Location of the SQLite database and rendered videos. |
 | `REWARDSMITH_REWARD_FLOOR` | `1` | `1` clips each step's reward below at 0, as MuJoCo Playground does. `0` keeps it signed, so penalties and lost progress always cost (untested on a GPU; see [known issues](docs/known-issues.md)). |
@@ -188,24 +185,6 @@ bash scripts/pod/start_live.sh    # server and worker, real simulator and Claude
 
 Then open `https://<pod-id>-8000.proxy.runpod.net`.
 
-## Factory Droid as the reward editor
-
-With `REWARDSMITH_EDITOR=droid`, [Factory Droid](https://factory.ai) revises rewards
-on follow-up turns and on any round after the first.
-
-- **Input.** For each reward being revised, the worker gives Droid that reward, the
-  critic's notes, the rollout metrics and every earlier attempt.
-- **Sandbox.** Each revision runs in a fresh folder holding only those files, with the
-  reward copied *K* times (`candidate_0.py`, …). Droid runs at low autonomy with shell
-  commands disabled. It may edit files there; anything else is refused because no
-  permission handler is attached.
-- **Output.** Each edited candidate is read back and its diff is shown on the board,
-  together with Droid's one-line reason for the change. Untouched files are dropped.
-
-To try it on its own: `pip install -e ".[droid]"`, add `FACTORY_API_KEY` to `.env`,
-then run `.venv/bin/python scripts/try_droid.py`. The folders Droid worked in are kept
-under `.rewardsmith/artifacts/droid/`.
-
 ## Reward contract
 
 Every generated reward is a Python module defining:
@@ -223,7 +202,7 @@ separately, which makes reward hacking easy to spot.
 | Path | Contents |
 |---|---|
 | [`rewardsmith/orchestrator.py`](rewardsmith/orchestrator.py) | The worker loop: scene, check, write, gate, train, critique |
-| [`rewardsmith/agents/`](rewardsmith/agents/) | Body router, scene writer, checker, writer, Droid and Claude editors, coach, critic, fakes |
+| [`rewardsmith/agents/`](rewardsmith/agents/) | Body router, scene writer, checker, writer, editor, coach, critic, fakes |
 | [`rewardsmith/sim/`](rewardsmith/sim/) | Playground environment, reward injection, training, rendering, metrics |
 | [`rewardsmith/sim/bodies/`](rewardsmith/sim/bodies/) | The robot bodies (Go1, G1) and their registry |
 | [`assets/walkers/`](assets/walkers/) | Pretrained walker policies |

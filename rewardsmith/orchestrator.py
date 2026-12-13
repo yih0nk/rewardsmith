@@ -1055,17 +1055,11 @@ def build_agents(
     import anthropic
 
     from .agents.critic import ClaudeCritic
-    from .agents.editor import ClaudeEditor, DroidEditor
+    from .agents.editor import ClaudeEditor
     from .agents.writer import ClaudeWriter
 
     client = anthropic.Anthropic()
-    editor: Editor
-    if settings.editor == "droid":
-        droid_model = os.environ.get("REWARDSMITH_DROID_MODEL") or None
-        editor = DroidEditor(settings.artifacts_dir / "droid", model=droid_model, body=body)
-    else:
-        editor = ClaudeEditor(client, settings.model, effort, body=body)
-    return (ClaudeWriter(client, settings.model, effort, body=body), editor,
+    return (ClaudeWriter(client, settings.model, effort, body=body), ClaudeEditor(client, settings.model, effort, body=body),
             ClaudeCritic(client, settings.model, effort, body=body))
 
 
@@ -1188,8 +1182,7 @@ def main() -> None:
     reader = build_reader(settings)
     router = build_router(replace(settings, model=modes.SONNET))
     log.info(
-        "worker up (fake_sim=%s, fake_llm=%s, editor=%s, coach=%s)",
-        settings.fake_sim, settings.fake_llm, settings.editor, settings.coach,
+        "worker up (fake_sim=%s, fake_llm=%s, coach=%s)", settings.fake_sim, settings.fake_llm, settings.coach,
     )
 
     while True:
