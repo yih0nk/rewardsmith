@@ -54,6 +54,8 @@ export interface Candidate {
   video_path: string | null;
   // The filmed rollout's per-step reward terms (sim/xray.py), when the run wrote them.
   xray_path?: string | null;
+  // The same rollout as body poses for the 3D replay (sim/replay.py).
+  replay_path?: string | null;
   score: number | null;
   critique: string | null;
   // 1 when the critic suspects reward hacking.

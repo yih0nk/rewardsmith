@@ -1,5 +1,6 @@
 import { PointerEvent, useEffect, useMemo, useState } from "react";
 import { artifactUrl } from "../api";
+import { Playhead } from "../playback";
 import { Explain } from "../explain";
 import {
   Xray,
@@ -17,13 +18,13 @@ const W = 600;
 const H = 28;
 
 // Under the video: every reward term at every step of it, with a cursor that follows
-// playback. Click or drag a strip to jump the video there.
+// playback (the video or the 3D replay). Click or drag a strip to jump there.
 export default function RewardXray({
   path,
   video,
 }: {
   path: string;
-  video: HTMLVideoElement | null;
+  video: Playhead | null;
 }) {
   const [data, setData] = useState<Xray | null>(null);
   const [failed, setFailed] = useState(false);

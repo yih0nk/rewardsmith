@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from . import config, db, export, modes
 from .sim import bodies, progress, scene, xray
+from .sim.replay import REPLAY_FILE
 
 config.load_dotenv()  # here, not in main(): the console script imports this module first
 settings = config.load()
@@ -145,9 +146,10 @@ def get_request(rid: str, conn: sqlite3.Connection = Depends(get_conn)) -> dict:
             cand["progress"] = progress.read_progress(out_dir)
             cand["exportable"] = export.policy_file(out_dir) is not None  # GET /api/candidates/{id}/export
             cand["robustness"] = robustness_summary(cand.get("metrics"))
-            # The per-step reward terms of the filmed rollout (sim/xray.py), when the run wrote them.
-            found = out_dir / xray.XRAY_FILE
-            cand["xray_path"] = str(found.relative_to(settings.artifacts_dir)) if found.is_file() else None
+            # The filmed rollout's per-step reward terms (sim/xray.py) and body poses (sim/replay.py).
+            for key, name in (("xray_path", xray.XRAY_FILE), ("replay_path", REPLAY_FILE)):
+                found = out_dir / name
+                cand[key] = str(found.relative_to(settings.artifacts_dir)) if found.is_file() else None
     return req
 
 
