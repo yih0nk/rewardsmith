@@ -31,7 +31,6 @@ const EVENT_KINDS: Record<string, string> = {
   round: "round",
   gate: "code check",
   train: "training",
-  halving: "early stop",
   done: "finished",
   error: "error",
   followup: "follow-up",

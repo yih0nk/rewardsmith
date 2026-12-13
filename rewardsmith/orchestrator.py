@@ -42,11 +42,10 @@ from collections.abc import Iterator, Sequence
 
 from . import config, db, modes, ranking
 from .agents import checker as check_spec
-from .agents.base import Attempt, Checker, Coach, Critic, Draft, Editor, Ranker, Rival, Scener, Writer
+from .agents.base import Attempt, Checker, Coach, Critic, Draft, Editor, Rival, Scener, Writer
 from .agents.editor import unified_diff
 from .agents.router import cards as body_cards
 from .coaching import ACTED, ADVISORY, LAST_RUNNER, QUOTA, STOP_VERDICTS, TOO_EARLY, Call, LiveCoach
-from .search import Halving
 from .sim import bodies
 from .sim import progress as sim_progress
 from .sim import scene as scene_spec
@@ -119,7 +118,6 @@ def run_request(
     critic: Critic,
     sim: Simulator,
     *,
-    ranker: Ranker | None = None,
     checker: Checker | None = None,
     scener: Scener | None = None,
     coach: Coach | None = None,
@@ -128,8 +126,7 @@ def run_request(
     """follow_up: round 1 revises its parent instead of writing from scratch (see prepare_turn)."""
     rid = req["id"]
     text = _task(req)  # a follow-up's task carries the user's notes
-    halving = settings.halving if ranker is not None else ()
-    k = halving[0] if halving else settings.candidates_per_round
+    k = settings.candidates_per_round
     # A resumed run picks up after its last finished round, with the same scene and check.
     # ranked: every scored candidate, best first; history: the same, in the order they were scored.
     start, best, ranked, history = _resume_state(conn, rid, settings.artifacts_dir)
@@ -247,21 +244,11 @@ def run_request(
             # Each candidate is judged the moment its run ends, while the others still train.
             judge = _Judge(conn, lock, rid, n, critic, critic_request, spec, check_error, settings.artifacts_dir,
                            [cid for cid, _, _ in ready], [src for _, src, _ in ready])
-            cull: Any = None
-            if halving and len(ready) > halving[-1]:
-                assert ranker is not None
-                cull = Halving(
-                    [job[1] for job in jobs], halving[1:],
-                    rank=lambda snapshots: ranker.rank(text, snapshots),
-                    on_event=lambda msg: _locked(lock, db.log_event, conn, rid, "halving", msg),
-                    labels=[job[1].name for job in jobs],
-                )
             live = None
             if coach is not None and jobs:
                 live = _live_coach(conn, lock, rid, n, coach, critic_request, ready, spec if not check_error else None,
-                                   cull, early if n < settings.max_rounds else None, history, settings.coach_stops)
-                cull = live
-            more: dict[str, Any] = {"cull": cull} if cull is not None else {}
+                                   early if n < settings.max_rounds else None, history, settings.coach_stops)
+            more: dict[str, Any] = {"cull": live} if live is not None else {}
             if _accepts(sim.run_many, "on_done"):
                 more["on_done"] = judge.on_done
             # "training" covers each candidate's render too; progress.json has the per-candidate stage.
@@ -377,7 +364,7 @@ class _Judge:
             if isinstance(result, str):  # a crashed run shouldn't stop the round
                 db.set_candidate(self.conn, cid, status="failed", error=result)
                 return
-            if isinstance(result, Stopped):  # halving or the coach cut it short; no video, so no critic
+            if isinstance(result, Stopped):  # the coach cut it short; no video, so no critic
                 db.set_candidate(self.conn, cid, status="stopped", metrics=result.metrics, error=result.reason)
                 return
             video = _relative(result.video_path, self.artifacts_dir)
@@ -473,7 +460,7 @@ class _EarlyDrafts:
 
 def _live_coach(
     conn: sqlite3.Connection, lock: threading.Lock, rid: str, round_n: int, coach: Coach, request: str,
-    ready: list[tuple[int, str, Path]], spec: list[dict[str, Any]] | None, halving: Any,
+    ready: list[tuple[int, str, Path]], spec: list[dict[str, Any]] | None,
     early: "_EarlyDrafts | None", history: Sequence[Attempt], stops: bool = True,
 ) -> LiveCoach:
     """The round's LiveCoach, wired to the board (coach events) and to early drafts."""
@@ -507,7 +494,7 @@ def _live_coach(
                     f"Drafting a fix for candidate {idx[i] + 1} for round {round_n + 1} while the others train",
                     round_n=round_n, candidate=idx[i])
 
-    return LiveCoach(coach, request, [(src, out_dir) for _, src, out_dir in ready], spec=spec, halving=halving,
+    return LiveCoach(coach, request, [(src, out_dir) for _, src, out_dir in ready], spec=spec,
                      on_note=on_note, on_stop=on_stop, stops=stops)
 
 
@@ -1108,21 +1095,6 @@ def build(settings: config.Settings) -> tuple[Writer, Editor, Critic, Simulator]
     return writer, editor, critic, sim
 
 
-def build_ranker(settings: config.Settings) -> Ranker | None:
-    """The mid-training ranker for successive halving, or None when halving is off."""
-    if not settings.halving:
-        return None
-    if settings.fake_llm:
-        from .agents.fake import FakeRanker
-
-        return FakeRanker()
-    import anthropic
-
-    from .agents.ranker import ClaudeRanker
-
-    return ClaudeRanker(anthropic.Anthropic(), settings.model)
-
-
 def build_coach(settings: config.Settings, req: dict[str, Any] | None = None, body: str | None = None) -> Coach | None:
     """The live coach for a request: its own choice ("off" or a model), else the worker's setting.
     Offline (fake LLM) any choice but "off" gets the fake coach."""
@@ -1167,16 +1139,15 @@ def prewarm(sim: Simulator, settings: config.Settings) -> None:
 
 def run_turn(
     conn: sqlite3.Connection, settings: config.Settings, req: dict[str, Any], sim: Simulator, *,
-    ranker: Ranker | None = None, reader: Any = None, router: Any = None,
+    reader: Any = None, router: Any = None,
 ) -> Best | None:
     """One request with its own mode, model and body: per-request agents, budget and coach."""
     mode = modes.of(req)
     run_settings = modes.settings_for(settings, req)
     scene_settings = replace(settings, model=modes.scene_model(settings, req))
     body = route_body(conn, scene_settings, req, router)
-    for shared in (ranker, reader):  # built once per worker: they name the robot in their prompts
-        if shared is not None:
-            shared.body = body
+    if reader is not None:  # built once per worker: it names the robot in its prompts
+        reader.body = body
     writer, editor, critic = build_agents(run_settings, mode.effort, body)
     req, follow_up = prepare_turn(conn, run_settings, req, reader)
     # Instant runs without the coach unless the request asked for one.
@@ -1185,7 +1156,6 @@ def run_turn(
     with training_budget(sim, mode), on_body(sim, body):
         return run_request(
             conn, run_settings, req, writer, editor, critic, sim,
-            ranker=ranker if run_settings.halving else None,
             checker=build_checker(scene_settings, body), scener=build_scener(scene_settings, body), coach=coach,
             follow_up=follow_up,
         )
@@ -1215,7 +1185,6 @@ def main() -> None:
     for rid in db.fail_interrupted(conn):
         log.warning("request %s was cut off by a worker restart; marked failed", rid)
     _, _, _, sim = build(settings)
-    ranker = build_ranker(settings)
     reader = build_reader(settings)
     router = build_router(replace(settings, model=modes.SONNET))
     log.info(
@@ -1231,7 +1200,7 @@ def main() -> None:
             continue
         log.info("running %s: %s", req["id"], req["text"])
         try:
-            best = run_turn(conn, settings, req, sim, ranker=ranker, reader=reader, router=router)
+            best = run_turn(conn, settings, req, sim, reader=reader, router=router)
             db.set_request(conn, req["id"], status="done", control=None)  # a late pause has nothing left to pause
             db.log_event(conn, req["id"], "done", f"Finished, best score {best.score if best else 'n/a'}")
         except Paused:

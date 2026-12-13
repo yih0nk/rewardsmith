@@ -222,12 +222,6 @@ class FakeCritic:
         return Review(score=score, critique="Canned critique from the fake LLM (no video was judged): try a stronger task term.")
 
 
-class FakeRanker:
-    def rank(self, request: str, snapshots: list[dict[str, Any]]) -> list[int]:
-        """Highest episode reward first: fine offline, though rewards don't compare in real runs."""
-        return sorted(range(len(snapshots)), key=lambda i: -(snapshots[i].get("episode_reward") or 0.0))
-
-
 class FakeCoach:
     """Commentary read straight off the fake progress curve. Always says continue, so
     offline runs keep every candidate, as they did before the coach existed."""

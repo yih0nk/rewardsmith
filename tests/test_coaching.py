@@ -146,18 +146,6 @@ def test_a_failing_coach_costs_a_note_not_the_run(tmp_path):
     assert notes == [] and live.stats()["failed"] == 2
 
 
-def test_halving_decides_first(tmp_path):
-    dirs = [tmp_path / f"c{i}" for i in range(3)]
-    for d in dirs:
-        _evals(d, 3)
-    coach = ScriptedCoach()
-    live = LiveCoach(coach, "r", list(zip("abc", dirs)), halving=lambda running: {0: "halved"} if 0 in running else {})
-    stop = live({0, 1, 2})
-    assert stop == {0: "halved"}
-    _poll(live, {1, 2}, until=lambda s: live.finished)
-    assert sorted(s for s, _ in coach.seen) == ["b", "c"]
-
-
 def test_prompt_shows_terms_behavior_and_the_check_so_far():
     curve = [{"steps": 0, "episode_reward": 0.0, "terms": {"task": 0.0}, "behavior": {"forward_velocity": 0.0}},
              {"steps": 2_000_000, "wall_s": 9.0, "episode_reward": 50.0, "terms": {"task": 0.1, "posture": 50.0},

@@ -6,8 +6,6 @@ export const GLOSSARY = {
   critic:
     "Claude watches frames from the robot's video and scores how well the motion matches your prompt, from 0 (not at all) to 10 (exactly).",
   gate: "Before training, each reward's code must compile and run a few simulator steps. If it crashes, Claude reads the error and fixes it, up to 3 tries.",
-  halving:
-    "Successive halving: partway through training, Claude compares the robots and stops the weaker ones early to save GPU time.",
   carry:
     "Each new round starts from the best 2 rewards so far: Claude edits their code using the critique of their videos.",
   episodeReward:

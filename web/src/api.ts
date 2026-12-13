@@ -22,7 +22,7 @@ export interface Progress {
 }
 
 // written → training → trained → scored, or gate_failed / failed, or stopped
-// (successive halving cut it short mid-training: metrics but no video or score).
+// (the live coach cut it short mid-training: metrics but no video or score).
 export type CandidateStatus =
   | "written"
   | "gate_failed"

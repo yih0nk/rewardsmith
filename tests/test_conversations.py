@@ -286,15 +286,14 @@ def test_run_turn_applies_the_mode(tmp_path):
 
 
 def test_settings_for_each_mode():
-    s = config.Settings(Path("x"), Path("y"), "claude-opus-5-5", "Go1", 4, 5, 8, True, True, min_rounds=2,
-                        halving=(8, 4))
+    s = config.Settings(Path("x"), Path("y"), "claude-opus-5-5", "Go1", 4, 5, 8, True, True, min_rounds=2)
     effort = modes.settings_for(s, {"mode": "effort"})
     assert (effort.candidates_per_round, effort.min_rounds, effort.max_rounds, effort.model) == (4, 1, 1, modes.OPUS)
     assert (effort.max_steps, effort.continue_steps) == (5_000_000, 4_000_000)
     assert modes.settings_for(s, {"mode": "effort", "model": modes.SONNET}).model == modes.SONNET
     instant = modes.settings_for(s, {"mode": "instant"})
-    assert (instant.candidates_per_round, instant.max_rounds, instant.min_rounds, instant.model, instant.halving) == (
-        1, 1, 1, modes.SONNET, ())
+    assert (instant.candidates_per_round, instant.max_rounds, instant.min_rounds, instant.model) == (
+        1, 1, 1, modes.SONNET)
     assert instant.max_steps == 3_000_000
     assert modes.scene_model(s, {"mode": "instant"}) == modes.SONNET
 

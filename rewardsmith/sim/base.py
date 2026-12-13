@@ -19,7 +19,7 @@ class RunResult:
 
 @dataclass
 class Stopped:
-    """A job stopped mid-training by successive halving. metrics are from its last eval."""
+    """A job the live coach stopped mid-training. metrics are from its last eval."""
 
     reason: str
     metrics: dict[str, Any]
@@ -30,7 +30,7 @@ class Stopped:
 Job = tuple[str, Path] | tuple[str, Path, dict[str, Any]]
 
 # Called by run_many about twice a second with the indices of the jobs still training.
-# Returns {job index: reason} for the jobs to stop now (see rewardsmith.search.Halving).
+# Returns {job index: reason} for the jobs to stop now (see coaching.LiveCoach).
 Cull = Callable[[set[int]], dict[int, str]]
 
 # Called by run_many the moment a job ends, with its index and what run_many will return for it,
