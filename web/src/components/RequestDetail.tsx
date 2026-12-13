@@ -17,6 +17,7 @@ import SuccessCheck from "./SuccessCheck";
 import DiffView from "./DiffView";
 import FlagControl from "./FlagControl";
 import RewardTerms from "./RewardTerms";
+import RewardXray from "./RewardXray";
 import RolloutVideo from "./RolloutVideo";
 import RoundGallery from "./RoundGallery";
 import RoundTimeline, { formatDelta, roundScore } from "./RoundTimeline";
@@ -65,6 +66,7 @@ export default function RequestDetail({
   const [round, setRound] = useState<number | null>(null);
   const [candidateId, setCandidateId] = useState<number | null>(null);
   const [collapsed, setCollapsed] = useState(false);
+  const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   // Rounds and candidates are picked below the result; bring it back into view when it has scrolled away.
   const stageRef = useRef<HTMLElement>(null);
   const show = (n: number | null, id: number | null) => {
@@ -375,6 +377,7 @@ export default function RequestDetail({
                         <RolloutVideo
                           key={candidate.id}
                           src={artifactUrl(candidate.video_path)}
+                          onVideo={setVideo}
                         />
                       ) : candidate && live ? (
                         <TrainingProgress c={candidate} large />
@@ -406,6 +409,13 @@ export default function RequestDetail({
                       </span>
                       <span>MuJoCo Playground · Unitree Go1</span>
                     </p>
+                    {candidate?.xray_path && (
+                      <RewardXray
+                        key={candidate.id}
+                        path={candidate.xray_path}
+                        video={candidate.video_path ? video : null}
+                      />
+                    )}
                   </div>
                 </div>
               )}

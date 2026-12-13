@@ -52,6 +52,8 @@ export interface Candidate {
   error: string | null;
   metrics: Record<string, unknown> | null;
   video_path: string | null;
+  // The filmed rollout's per-step reward terms (sim/xray.py), when the run wrote them.
+  xray_path?: string | null;
   score: number | null;
   critique: string | null;
   // 1 when the critic suspects reward hacking.
