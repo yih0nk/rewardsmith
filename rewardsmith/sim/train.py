@@ -2,7 +2,7 @@
 
 Presets trade quality for time. "smoke" is for a laptop CPU, "round" for one
 search round on the GPU, "final" for the winning reward. Tune "round" from the
-measured run time: it sets how many candidates and rounds fit in the weekend.
+measured run time: it sets how long a round keeps someone waiting.
 """
 
 import functools
@@ -39,7 +39,7 @@ PRESETS: dict[str, dict[str, Any]] = {
     # brax rounds the step count up to whole eval blocks, and Playground's
     # num_resets_per_eval=10 (tuned for 100M+ steps) made those blocks 6.55M, so
     # 10M became 13.1M, and every robot was reset after just 40 steps. With one
-    # reset per eval it is 10.5M steps and the same final reward (scripts/bench_train.py).
+    # reset per eval it is 10.5M steps and the same final reward (scripts/dev/bench_train.py).
     "round": dict(num_timesteps=10_000_000, num_evals=5, num_eval_envs=128, num_resets_per_eval=1),
     "final": dict(num_timesteps=100_000_000, num_evals=10),
 }

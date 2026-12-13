@@ -1,6 +1,6 @@
 import { FormEvent, ReactNode, RefObject, useState } from "react";
 
-// Prompts that have trained well on the pod (8/10 runs), so a live click doesn't flop.
+// Prompts that trained well on the GPU (8 of 10 runs), so a first click is likely to work.
 const EXAMPLES = [
   { label: "Walk sideways", prompt: "walk sideways to the left" },
   { label: "Trot fast", prompt: "trot forward as fast as you can without falling" },

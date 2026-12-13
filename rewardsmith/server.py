@@ -1,6 +1,6 @@
 """HTTP API and static hosting for the board.
 
-On Runpod, expose port 8000; the pod's proxy URL is the board link judges open.
+On Runpod, expose port 8000; the pod's proxy URL is the board's address.
 """
 
 from collections.abc import Iterator

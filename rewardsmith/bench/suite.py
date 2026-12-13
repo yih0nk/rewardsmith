@@ -8,7 +8,7 @@ plan's original measurement, `proxy` says how. One behavior still can't be check
 needs one foot's contact on its own, which no metric reports yet. It has no spec, and the
 report lists it as unmeasured instead of failed.
 
-Thresholds are the team plan's first guesses; tune them against the stock robot.
+Thresholds are first guesses; tune them against the stock robot.
 """
 
 from dataclasses import dataclass
@@ -24,7 +24,7 @@ class Case:
     slug: str
     prompt: str  # the request text, word for word
     spec: tuple[dict[str, Any], ...] | None  # None: no metric can check it yet
-    proxy: str = ""  # how the spec differs from the team plan's check, if it does
+    proxy: str = ""  # how the spec differs from the behavior's description, if it does
     reference: bool = False  # not one of the 8 behaviors: the hand-written-reward comparison
 
 

@@ -1,4 +1,4 @@
-"""Turn finished benchmark requests into the team plan's four numbers.
+"""Turn finished benchmark requests into four numbers.
 
 1. Success rate after round 1 vs. best by the last round (the check, not the critic).
 2. Median rounds to success.
@@ -7,7 +7,7 @@
 
 Plus how often the critic's score agreed with the check, for the "how do you know the
 critic is right" question. Everything here reads db.get_request() dicts, so it runs
-on a laptop against a copy of the pod's db.
+on a laptop against a copy of a GPU machine's db.
 """
 
 import statistics
@@ -195,6 +195,6 @@ def markdown(summary: dict[str, Any], outcomes: list[Outcome]) -> str:
         lines += ["", "Not run, no metric can check them yet: " + ", ".join(summary["unmeasured"]) + "."]
     proxies = {o.case.slug: o.case.proxy for o in outcomes if o.case.proxy and o.case.spec is not None}
     if proxies:
-        lines += ["", "## Where the check differs from the team plan", ""]
+        lines += ["", "## Where the check differs from the behavior's description", ""]
         lines += [f"- **{slug}:** {proxy}" for slug, proxy in proxies.items()]
     return "\n".join(lines) + "\n"
