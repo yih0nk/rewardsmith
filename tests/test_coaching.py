@@ -227,7 +227,7 @@ def test_a_stopped_candidate_is_revised_into_the_next_round(tmp_path):
     revised = []
 
     class Editor(FakeEditor):
-        def revise(self, request, env_doc, best_source, critique, metrics, k, on_idea=None):
+        def revise(self, request, env_doc, best_source, critique, metrics, k, on_idea=None, **_):
             revised.append((best_source, critique, k))
             return super().revise(request, env_doc, best_source, critique, metrics, k, on_idea)
 
@@ -317,7 +317,7 @@ def test_advice_the_coach_could_not_act_on_still_reaches_the_editor(tmp_path):
     revised = []
 
     class Editor(FakeEditor):
-        def revise(self, request, env_doc, best_source, critique, metrics, k, on_idea=None):
+        def revise(self, request, env_doc, best_source, critique, metrics, k, on_idea=None, **_):
             revised.append((best_source, critique))
             return super().revise(request, env_doc, best_source, critique, metrics, k, on_idea)
 

@@ -50,7 +50,7 @@ class FakeWriter:
 class FakeEditor:
     def revise(
         self, request: str, env_doc: str, best_source: str, critique: str, metrics: dict[str, Any], k: int,
-        on_idea=None,
+        history=(), on_idea=None, trends: str = "", rival=None,
     ) -> list[tuple[str, str]]:
         out = []
         for i in range(k):

@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field
 from typing import Any, Protocol
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from ..sim.base import RunResult
 from ..sim.scene import SceneSpec
@@ -65,8 +65,12 @@ class Observation:
     cost_usd: float = 0.0
 
 
+# on_idea(i, idea): called as candidate i's one-line idea streams in, so the board shows it early.
+OnIdea = Callable[[int, str], None]
+
+
 class Writer(Protocol):
-    def write(self, request: str, env_doc: str, k: int) -> list[Draft] | list[str]: ...
+    def write(self, request: str, env_doc: str, k: int, on_idea: OnIdea | None = None) -> list[Draft] | list[str]: ...
 
     def fix(self, source: str, error: str, env_doc: str) -> str: ...
 
@@ -81,10 +85,12 @@ class Editor(Protocol):
         metrics: dict[str, Any],
         k: int,
         history: Sequence[Attempt] = (),
+        on_idea: OnIdea | None = None,
+        trends: str = "",
+        rival: Rival | None = None,
     ) -> list[Draft] | list[tuple[str, str]]:
-        """Return k revisions, each with its diff against best_source. Editors may also take
-        trends (sim.progress.term_trends of the run) and rival (a Rival); the worker passes
-        each only to editors whose revise names it."""
+        """Return k revisions, each with its diff against best_source. trends is how the run's
+        terms moved (sim.progress.term_trends); rival is the search's next-best reward."""
         ...
 
 

@@ -25,7 +25,6 @@ from; follow-ups run on their conversation's body (route_body).
 """
 
 import ast
-import inspect
 import json
 import logging
 import os
@@ -192,8 +191,7 @@ def run_request(
                     if rest and best is None and follow_up is not None:
                         drafts += _revise(editor, text, env_doc, [follow_up.parent], rest, follow_up.history, on_rest)
                     elif rest and best is None:
-                        ideas = {"on_idea": on_rest} if _accepts(writer.write, "on_idea") else {}
-                        drafts += [_as_draft(d) for d in writer.write(text, env_doc, rest, **ideas)]
+                        drafts += [_as_draft(d) for d in writer.write(text, env_doc, rest, on_idea=on_rest)]
                     elif rest:
                         drafts += _revise(editor, text, env_doc, ranked[: settings.carry_top], rest, history, on_rest,
                                           rivals=ranked)
@@ -248,13 +246,10 @@ def run_request(
             if coach is not None and jobs:
                 live = _live_coach(conn, lock, rid, n, coach, critic_request, ready, spec if not check_error else None,
                                    early if n < settings.max_rounds else None, history, settings.coach_stops)
-            more: dict[str, Any] = {"cull": live} if live is not None else {}
-            if _accepts(sim.run_many, "on_done"):
-                more["on_done"] = judge.on_done
             # "training" covers each candidate's render too; progress.json has the per-candidate stage.
             try:
                 with db.stage(conn, rid, "training", n):
-                    results = sim.run_many(jobs, scene, **more) if jobs else []
+                    results = sim.run_many(jobs, scene, cull=live, on_done=judge.on_done) if jobs else []
                 judge.finish(results)  # any job run_many didn't report as it ended
                 for (_, src, out_dir), result in zip(ready, results):
                     if not isinstance(result, str):
@@ -429,10 +424,8 @@ class _EarlyDrafts:
         """Start one revision of source. False when this round already has its share."""
         if len(self._futures) >= self.limit:
             return False
-        extra = {"history": list(history)} if history and _accepts(self.editor.revise, "history") else {}
-
         def draft() -> list[Draft]:
-            drafts = self.editor.revise(self.text, self.env_doc, source, critique, metrics, 1, **extra)
+            drafts = self.editor.revise(self.text, self.env_doc, source, critique, metrics, 1, history=list(history))
             return [replace(_as_draft(d), parent=source) for d in drafts[:1]]
 
         self._futures.append(self._pool.submit(draft))
@@ -616,8 +609,7 @@ def _describe(exc: BaseException) -> str:
 
 
 def _review(critic: Critic, text: str, result: Any, check: dict[str, Any] | None):
-    """Pass the success check only when there is one, so two-argument critics keep working."""
-    return critic.review(text, result, check) if check is not None else critic.review(text, result)
+    return critic.review(text, result, check)
 
 
 def _succeeded(best: Best, settings: config.Settings) -> bool:
@@ -742,32 +734,26 @@ def _revise(
 ) -> list[Draft]:
     """Revise each parent into its share of the k drafts, all editor calls at once.
 
-    Editors that take them also get how the parent's run trained (its per-term curve) and the
-    best other reward in rivals, so a revision can borrow from the runner-up.
+    The editor also gets how the parent's run trained (its per-term curve) and the best other
+    reward in rivals, so a revision can borrow from the runner-up.
 
     Revising the top two, not just the best, keeps a runner-up with a different
     idea alive: one lucky critic score shouldn't decide the whole search.
     """
     shares = [k // len(parents) + (i < k % len(parents)) for i in range(len(parents))]
     jobs = [(p, n) for p, n in zip(parents, shares) if n]
-    # Older editors take no history; pass it only to those that accept it.
-    extra = {"history": list(history)} if history and _accepts(editor.revise, "history") else {}
-
     # Draft numbers run across parents, so parent j's ideas start at the drafts before it.
     offsets = [sum(n for _, n in jobs[:j]) for j in range(len(jobs))]
-    streams = on_idea is not None and _accepts(editor.revise, "on_idea")
 
     def revise(j: int) -> list[Draft]:
         parent, n = jobs[j]
-        more = dict(extra)
-        if streams:
-            more["on_idea"] = lambda i, idea: on_idea(offsets[j] + i, idea)
-        if _accepts(editor.revise, "trends"):
-            more["trends"] = sim_progress.term_trends(parent.out_dir)
         other = next((b for b in rivals if b.source != parent.source), None)
-        if other is not None and _accepts(editor.revise, "rival"):
-            more["rival"] = Rival(other.score, other.source, other.critique)
-        drafts = editor.revise(text, env_doc, parent.source, parent.critique, parent.metrics, n, **more)
+        drafts = editor.revise(
+            text, env_doc, parent.source, parent.critique, parent.metrics, n, history=list(history),
+            on_idea=None if on_idea is None else (lambda i, idea: on_idea(offsets[j] + i, idea)),
+            trends=sim_progress.term_trends(parent.out_dir),
+            rival=Rival(other.score, other.source, other.critique) if other is not None else None,
+        )
         return [replace(_as_draft(d), parent=parent.source) for d in drafts]
 
     with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
@@ -783,13 +769,6 @@ def _idea_events(conn: sqlite3.Connection, rid: str):
             db.log_event(conn, rid, "idea", f"Candidate {i + 1}: {idea}")
 
     return on_idea
-
-
-def _accepts(fn: Any, name: str) -> bool:
-    try:
-        return name in inspect.signature(fn).parameters
-    except (TypeError, ValueError):
-        return False
 
 
 def _pass_gate(

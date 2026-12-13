@@ -86,7 +86,7 @@ def test_resume_keeps_the_best_reward_from_before_the_pause(tmp_path):
             return super().review(request, result, check)
 
     class WatchingEditor(FakeEditor):
-        def revise(self, request, env_doc, best_source, critique, metrics, k):
+        def revise(self, request, env_doc, best_source, critique, metrics, k, **_):
             seen_parents.append(best_source)
             return super().revise(request, env_doc, best_source, critique, metrics, k)
 
@@ -98,7 +98,7 @@ def test_resume_keeps_the_best_reward_from_before_the_pause(tmp_path):
 
     db.resume_request(conn, rid)
     run_request(conn, s, db.claim_next_request(conn), FakeWriter(), WatchingEditor(), FakeCritic(), FakeSimulator())
-    assert seen_parents[0] == best_source
+    assert best_source in seen_parents  # round 2 revises its top two in parallel, so either may come first
 
 
 def test_cancel_during_drafting_stops_before_training(tmp_path):
@@ -106,12 +106,12 @@ def test_cancel_during_drafting_stops_before_training(tmp_path):
     trained = []
 
     class CancellingWriter(FakeWriter):
-        def write(self, request, env_doc, k):
+        def write(self, request, env_doc, k, on_idea=None):
             db.cancel_request(conn, rid)
             return super().write(request, env_doc, k)
 
     class WatchingSimulator(FakeSimulator):
-        def run_many(self, jobs, scene=None, cull=None):
+        def run_many(self, jobs, scene=None, cull=None, on_done=None):
             trained.append(len(jobs))
             return super().run_many(jobs, scene, cull)
 
@@ -133,7 +133,7 @@ def test_cancel_during_training_skips_the_critic(tmp_path):
     reviewed = []
 
     class CancellingSimulator(FakeSimulator):
-        def run_many(self, jobs, scene=None, cull=None):
+        def run_many(self, jobs, scene=None, cull=None, on_done=None):
             db.cancel_request(conn, rid)
             return super().run_many(jobs, scene, cull)
 

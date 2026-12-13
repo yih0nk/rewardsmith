@@ -50,9 +50,10 @@ def test_the_editor_gets_the_parents_curve_and_the_runner_up(tmp_path):
     seen: list[dict] = []
 
     class WatchingEditor(FakeEditor):
-        def revise(self, request, env_doc, best_source, critique, metrics, k, on_idea=None, trends="", rival=None):
+        def revise(self, request, env_doc, best_source, critique, metrics, k, history=(), on_idea=None, trends="",
+                   rival=None):
             seen.append({"source": best_source, "trends": trends, "rival": rival})
-            return super().revise(request, env_doc, best_source, critique, metrics, k, on_idea)
+            return super().revise(request, env_doc, best_source, critique, metrics, k, on_idea=on_idea)
 
     s = config.Settings(
         db_path=tmp_path / "t.db", artifacts_dir=tmp_path / "artifacts", model="claude-opus-5-5",
